@@ -19,6 +19,7 @@ Options:
   -f, --file <PATH>  Tasks file (default: tasks.toml)
   -j, --jobs <N>     Tasks to run at the same time (default: number of CPUs)
   -n, --dry-run      Explain what would run and why, without running anything
+  -k, --keep-going   After a failure, still run tasks that do not depend on it
   -l, --list         Show the tasks with their descriptions and dependencies
       --force        Run the named tasks (all if none is named) even if unchanged
   -h, --help         Show this help
@@ -43,6 +44,7 @@ pub struct RunOptions {
     pub jobs: NonZeroUsize,
     pub mode: Mode,
     pub force: bool,
+    pub on_failure: OnFailure,
     pub targets: Vec<String>,
 }
 
@@ -51,6 +53,12 @@ pub enum Mode {
     Execute,
     DryRun,
     List,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnFailure {
+    Stop,
+    KeepGoing,
 }
 
 pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Invocation, Error> {
@@ -70,6 +78,7 @@ pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Invocation, Er
                 "-V" | "--version" => return Ok(Invocation::Version),
                 "-n" | "--dry-run" => options.mode = Mode::DryRun,
                 "-l" | "--list" => options.mode = Mode::List,
+                "-k" | "--keep-going" => options.on_failure = OnFailure::KeepGoing,
                 "--force" => options.force = true,
                 other if other.starts_with('-') => return Err(usage(&format!("unknown option '{other}'"))),
                 _ => options.targets.push(argument),
@@ -85,6 +94,7 @@ fn default_options() -> RunOptions {
         jobs: thread::available_parallelism().unwrap_or(NonZeroUsize::MIN),
         mode: Mode::Execute,
         force: false,
+        on_failure: OnFailure::Stop,
         targets: Vec::new(),
     }
 }

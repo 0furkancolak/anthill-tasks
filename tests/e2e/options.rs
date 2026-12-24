@@ -1,6 +1,6 @@
 //! Options that change which tasks run and how the run ends.
 
-use crate::common::{Run, TestProject};
+use crate::common::{Run, TestProject, finish, send_signal};
 
 const CHAIN: &str = r#"
 [tasks.gen]
@@ -124,4 +124,72 @@ fn a_mistyped_name_gets_a_suggestion() {
     assert!(!run.stderr.contains("did you mean"));
     project.write("tasks.toml", &DESCRIBED.replace("\"body\"]", "\"bdy\"]"));
     project.run(&[]).assert_code(2).assert_stderr("depends on unknown task 'bdy', did you mean 'body'?");
+}
+
+const TWO_BRANCHES: &str = r#"
+[tasks.bad]
+commands = ["false"]
+[tasks.after_bad]
+deps = ["bad"]
+commands = ["true"]
+[tasks.last]
+deps = ["after_bad"]
+commands = ["true"]
+[tasks.good]
+commands = ["true"]
+[tasks.later_good]
+deps = ["good"]
+commands = ["true"]
+[tasks.worse]
+commands = ["exit 2"]
+"#;
+
+#[test]
+fn keep_going_runs_everything_that_does_not_need_a_failed_task() {
+    let project = TestProject::new(TWO_BRANCHES);
+    for option in ["-k", "--keep-going"] {
+        let run = project.run(&[option, "-j1", "--force"]).assert_code(1);
+        let run = run.assert_stdout("2 ran, 0 skipped, 2 failed, 2 not finished");
+        let run = run.assert_stdout("failed: bad, worse\n");
+        run.assert_stdout("not finished: after_bad (needs bad), last (needs after_bad)\n");
+    }
+}
+
+#[test]
+fn without_keep_going_the_summary_names_what_was_left_out() {
+    let run = TestProject::new(TWO_BRANCHES).run(&["-j1"]).assert_code(1);
+    let run = run.assert_stdout("failed: bad\n");
+    run.assert_stdout(
+        "not finished: good, worse, after_bad (needs bad), later_good, last (needs after_bad)\n",
+    );
+}
+
+#[test]
+fn keep_going_still_stops_on_an_interrupt() {
+    let project = TestProject::new(
+        r#"
+        [tasks.a]
+        commands = ["echo x > started; sleep 300"]
+        [tasks.b]
+        commands = ["touch b"]
+        "#,
+    );
+    let child = project.command(&["-k", "-j1"]).spawn().unwrap();
+    project.wait_for("started");
+    send_signal(&child, "-INT");
+    let run = finish(child).assert_code(130);
+    run.assert_stdout("not finished: a, b\n");
+    assert!(!project.exists("b"));
+}
+
+#[test]
+fn the_summary_lists_durations_with_the_slowest_task_first() {
+    let project =
+        TestProject::new("[tasks.a]\ncommands = ['sleep 0.1']\n[tasks.b]\ncommands = ['sleep 0.6; false']");
+    let run = project.run(&["-j2"]).assert_code(1);
+    let times = run.stdout.lines().find_map(|line| line.strip_prefix("times: ")).unwrap();
+    let (slowest, fastest) = times.split_once(", ").unwrap();
+    assert!(slowest.starts_with("b ") && fastest.starts_with("a ") && fastest.ends_with(" s"), "{times}");
+    let run = project.run(&["a"]).assert_code(0);
+    assert!(!run.stdout.contains("times:"), "{}", run.stdout);
 }

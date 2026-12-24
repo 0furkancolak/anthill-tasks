@@ -1,27 +1,18 @@
 //! Broken input, failing tasks, timeouts, interruptions and leftover processes.
 
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::common::{Run, TestProject, wait_until};
+use crate::common::{TestProject, finish, send_signal, wait_until};
 
 const SIGINT_EXIT_CODE: i32 = 130;
 const SIGTERM_EXIT_CODE: i32 = 143;
-
-fn send_signal(child: &Child, signal: &str) {
-    let status = Command::new("kill").args([signal, &child.id().to_string()]).status().unwrap();
-    assert!(status.success());
-}
 
 /// A killed process may stay visible as a zombie until its new parent collects it.
 fn is_running(pid: &str) -> bool {
     let output = Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap();
     let state = String::from_utf8(output.stdout).unwrap();
     !state.trim().is_empty() && !state.trim().starts_with('Z')
-}
-
-fn finish(child: Child) -> Run {
-    child.wait_with_output().unwrap().into()
 }
 
 #[test]

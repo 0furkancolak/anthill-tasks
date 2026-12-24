@@ -15,6 +15,7 @@ mod scheduler;
 mod snapshot;
 mod state;
 mod suggestion;
+mod summary;
 #[cfg(test)]
 mod test_dir;
 mod workspace;
@@ -26,7 +27,7 @@ use cli::{Invocation, Mode, RunOptions};
 use config::Project;
 use error::Error;
 use plan::Prognosis;
-use scheduler::Summary;
+use summary::Summary;
 use workspace::Workspace;
 
 const EXIT_TASK_FAILED: u8 = 1;
@@ -62,9 +63,7 @@ fn run(options: &RunOptions) -> Result<ExitCode, Error> {
             Ok(ExitCode::SUCCESS)
         }
         Mode::DryRun => plan::explain(&workspace, &selected).map(prognosis_code),
-        Mode::Execute => {
-            scheduler::run(workspace, &selected, options.jobs).map(|summary| exit_code(&summary))
-        }
+        Mode::Execute => scheduler::run(workspace, &selected, options).map(|summary| exit_code(&summary)),
     }
 }
 
@@ -85,10 +84,10 @@ fn prognosis_code(prognosis: Prognosis) -> ExitCode {
     }
 }
 
-fn exit_code(summary: &Summary) -> ExitCode {
+fn exit_code(summary: &Summary<'_>) -> ExitCode {
     match summary.interrupted_by {
         Some(signal) => ExitCode::from(EXIT_SIGNAL_BASE.saturating_add(signal)),
-        None if summary.failed > 0 => ExitCode::from(EXIT_TASK_FAILED),
+        None if !summary.failed.is_empty() => ExitCode::from(EXIT_TASK_FAILED),
         None => ExitCode::SUCCESS,
     }
 }
