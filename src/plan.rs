@@ -4,7 +4,6 @@ use crate::config::Task;
 use crate::console;
 use crate::decision::{self, Decision};
 use crate::error::Error;
-use crate::files;
 use crate::snapshot::{Results, Snapshot, TaskResult};
 use crate::state::State;
 use crate::workspace::Workspace;
@@ -60,12 +59,12 @@ impl Plan<'_> {
     }
 
     fn decide(&mut self, name: &str, task: &Task) -> Result<Decision, Error> {
-        let current = Snapshot::take(self.workspace.project, task, &self.results, &self.pending_outputs)?;
+        let current = Snapshot::take(self.workspace, task, &self.results, &self.pending_outputs)?;
         let standing_reasons = self.workspace.standing_reasons(name, task)?;
         let decision =
             decision::decide(&current, self.state.get(name), standing_reasons, &self.pending_outputs);
         let outputs = match decision {
-            Decision::Skip => Some(files::hash_outputs(self.workspace.root(), &task.outputs)?),
+            Decision::Skip => Some(self.workspace.hasher.hash_outputs(&task.outputs)?),
             Decision::Run(_) | Decision::Undecided(_) => {
                 self.pending_outputs.extend(task.outputs.iter().cloned());
                 None

@@ -7,9 +7,11 @@ use crate::config::{Project, Task};
 use crate::decision::Reason;
 use crate::error::Error;
 use crate::files;
+use crate::hashing::Hasher;
 
 pub struct Workspace<'a> {
     pub project: &'a Project,
+    pub hasher: Hasher,
     /// Tasks that run even when they are up to date.
     pub forced: BTreeSet<&'a str>,
 }

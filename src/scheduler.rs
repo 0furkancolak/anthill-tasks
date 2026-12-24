@@ -53,6 +53,10 @@ pub fn run<'a>(
         summary: Summary::default(),
     };
     let mut summary = scheduler.run_all(options.jobs);
+    // The tasks are done and recorded, so a lost cache is no reason to report a failure.
+    if let Err(error) = context.workspace.hasher.save() {
+        console::warning(&error.to_string());
+    }
     summary.interrupted_by = context.interrupt.received().filter(|_| !summary.not_finished.is_empty());
     summary.total_time = started.elapsed();
     Ok(summary.print(tasks))

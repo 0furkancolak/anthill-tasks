@@ -69,7 +69,7 @@ pub fn exists(root: &Path, relative: &str) -> Result<bool, Error> {
 }
 
 /// The path itself if it is a file, or everything below it that is not a directory.
-fn files_under(root: &Path, relative: &str) -> Result<BTreeSet<String>, Error> {
+pub fn files_under(root: &Path, relative: &str) -> Result<BTreeSet<String>, Error> {
     let mut files = BTreeSet::new();
     let mut pending = vec![root.join(relative)];
     while let Some(path) = pending.pop() {
@@ -98,24 +98,7 @@ fn not_utf8(path: &Path) -> Error {
     Error::new(format!("path {} is not valid UTF-8", path.display()))
 }
 
-/// Hashes the names and contents of all outputs of a task. They must exist.
-pub fn hash_outputs(root: &Path, outputs: &[String]) -> Result<Digest, Error> {
-    let mut fields = Vec::new();
-    for output in outputs {
-        for file in files_under(root, output)? {
-            fields.push(hash_file(root, &file)?);
-            fields.push(file);
-        }
-    }
-    Ok(hash_fields(fields))
-}
-
-pub fn hash_file(root: &Path, relative: &str) -> Result<Digest, Error> {
-    let path = root.join(relative);
-    hash_path(&path).map_err(|cause| Error::io("hash", &path, &cause))
-}
-
-fn hash_path(path: &Path) -> io::Result<Digest> {
+pub fn hash_path(path: &Path) -> io::Result<Digest> {
     let is_symlink = fs::symlink_metadata(path)?.is_symlink();
     // Metadata of a dangling link cannot be read; the link text still identifies it.
     let is_regular_file = fs::metadata(path).is_ok_and(|target| target.is_file());

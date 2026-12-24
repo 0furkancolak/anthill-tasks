@@ -22,6 +22,7 @@ Options:
   -k, --keep-going   After a failure, still run tasks that do not depend on it
   -l, --list         Show the tasks with their descriptions and dependencies
       --force        Run the named tasks (all if none is named) even if unchanged
+      --no-cache     Read every file again instead of trusting size and times
   -h, --help         Show this help
   -V, --version      Show the version
 
@@ -45,6 +46,7 @@ pub struct RunOptions {
     pub mode: Mode,
     pub force: bool,
     pub on_failure: OnFailure,
+    pub hash_cache: HashCache,
     pub targets: Vec<String>,
 }
 
@@ -59,6 +61,12 @@ pub enum Mode {
 pub enum OnFailure {
     Stop,
     KeepGoing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HashCache {
+    Enabled,
+    Disabled,
 }
 
 pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Invocation, Error> {
@@ -79,6 +87,7 @@ pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Invocation, Er
                 "-n" | "--dry-run" => options.mode = Mode::DryRun,
                 "-l" | "--list" => options.mode = Mode::List,
                 "-k" | "--keep-going" => options.on_failure = OnFailure::KeepGoing,
+                "--no-cache" => options.hash_cache = HashCache::Disabled,
                 "--force" => options.force = true,
                 other if other.starts_with('-') => return Err(usage(&format!("unknown option '{other}'"))),
                 _ => options.targets.push(argument),
@@ -95,6 +104,7 @@ fn default_options() -> RunOptions {
         mode: Mode::Execute,
         force: false,
         on_failure: OnFailure::Stop,
+        hash_cache: HashCache::Enabled,
         targets: Vec::new(),
     }
 }

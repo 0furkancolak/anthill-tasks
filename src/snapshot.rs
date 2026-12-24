@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::{Project, Task};
 use crate::error::Error;
 use crate::files::{self, Digest};
+use crate::workspace::Workspace;
 use crate::{graph, project_path};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,7 +36,7 @@ pub type Results = BTreeMap<String, TaskResult>;
 impl Snapshot {
     /// `pending_outputs` are paths that a dry run cannot rely on because an earlier task may rewrite them.
     pub fn take(
-        project: &Project,
+        workspace: &Workspace<'_>,
         task: &Task,
         results: &Results,
         pending_outputs: &[String],
@@ -47,7 +48,7 @@ impl Snapshot {
             .collect();
         Ok(Self {
             commands: files::hash_fields(&task.commands),
-            inputs: hash_inputs(project, task, pending_outputs)?,
+            inputs: hash_inputs(workspace, task, pending_outputs)?,
             dependencies,
             environment: hash_environment(&task.environment),
         })
@@ -94,13 +95,13 @@ fn hash_environment(names: &[String]) -> BTreeMap<String, Digest> {
 }
 
 fn hash_inputs(
-    project: &Project,
+    workspace: &Workspace<'_>,
     task: &Task,
     pending_outputs: &[String],
 ) -> Result<BTreeMap<String, Digest>, Error> {
     let mut paths = BTreeSet::new();
     for pattern in &task.inputs {
-        match files::expand_input(&project.root, pattern)? {
+        match files::expand_input(workspace.root(), pattern)? {
             Some(files) => paths.extend(files),
             None if pending_outputs.iter().any(|output| project_path::overlaps(output, pattern)) => {}
             None => return Err(Error::new(format!("input '{pattern}' does not exist"))),
@@ -109,6 +110,6 @@ fn hash_inputs(
     paths
         .into_iter()
         .filter(|path| !is_covered(path, pending_outputs))
-        .map(|path| files::hash_file(&project.root, &path).map(|digest| (path, digest)))
+        .map(|path| workspace.hasher.hash_file(&path).map(|digest| (path, digest)))
         .collect()
 }

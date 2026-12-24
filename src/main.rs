@@ -6,6 +6,7 @@ mod error;
 mod execute;
 mod files;
 mod graph;
+mod hashing;
 mod interrupt;
 mod listing;
 mod plan;
@@ -23,9 +24,10 @@ mod workspace;
 use std::collections::BTreeSet;
 use std::process::ExitCode;
 
-use cli::{Invocation, Mode, RunOptions};
+use cli::{HashCache, Invocation, Mode, RunOptions};
 use config::Project;
 use error::Error;
+use hashing::Hasher;
 use plan::Prognosis;
 use summary::Summary;
 use workspace::Workspace;
@@ -56,7 +58,11 @@ fn dispatch(invocation: Invocation) -> Result<ExitCode, Error> {
 fn run(options: &RunOptions) -> Result<ExitCode, Error> {
     let project = Project::load(&options.file)?;
     let selected = graph::execution_order(&project.tasks, &options.targets)?;
-    let workspace = Workspace { project: &project, forced: forced_tasks(options, &selected) };
+    let hasher = match options.hash_cache {
+        HashCache::Enabled => Hasher::with_cache(&project.root),
+        HashCache::Disabled => Hasher::without_cache(&project.root),
+    };
+    let workspace = Workspace { project: &project, hasher, forced: forced_tasks(options, &selected) };
     match options.mode {
         Mode::List => {
             listing::show(&project.tasks, &options.targets);

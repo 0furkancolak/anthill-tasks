@@ -1,4 +1,5 @@
 use super::*;
+use crate::hashing::Hasher;
 use std::os::unix::fs::symlink;
 
 use crate::test_dir::TestDir;
@@ -41,7 +42,7 @@ fn special_characters_in_the_project_directory_are_not_wildcards() {
 #[test]
 fn output_hash_covers_names_and_contents() {
     let dir = TestDir::new();
-    let hash = || hash_outputs(dir.path(), &["out".to_owned()]).unwrap();
+    let hash = || Hasher::without_cache(dir.path()).hash_outputs(&["out".to_owned()]).unwrap();
     dir.write("out/a", "1");
     let original = hash();
     dir.write("out/a", "2");
@@ -56,7 +57,7 @@ fn links_in_a_cycle_are_hashed_without_following_them() {
     let dir = TestDir::new();
     dir.write("out/file", "");
     symlink("..", dir.path().join("out/loop")).unwrap();
-    assert!(hash_outputs(dir.path(), &["out".to_owned()]).is_ok());
+    assert!(Hasher::without_cache(dir.path()).hash_outputs(&["out".to_owned()]).is_ok());
 }
 
 #[test]
@@ -69,5 +70,5 @@ fn matches_a_known_sha256_value() {
     let dir = TestDir::new();
     dir.write("abc", "abc");
     let expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-    assert_eq!(hash_file(dir.path(), "abc").unwrap(), expected);
+    assert_eq!(hash_path(&dir.path().join("abc")).unwrap(), expected);
 }

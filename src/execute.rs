@@ -9,7 +9,6 @@ use crate::config::Task;
 use crate::console;
 use crate::decision::{self, Decision};
 use crate::error::Error;
-use crate::files;
 use crate::interrupt::Interrupt;
 use crate::process::{self, CommandEnd, StopConditions};
 use crate::snapshot::{Results, Snapshot, TaskResult};
@@ -73,12 +72,12 @@ pub fn bring_up_to_date(
 ) -> Result<Outcome, Failure> {
     let workspace = &context.workspace;
     // Taken before the commands run: an input edited meanwhile then differs from the record next time.
-    let snapshot = Snapshot::take(workspace.project, task, results, &[])?;
+    let snapshot = Snapshot::take(workspace, task, results, &[])?;
     let fingerprint = snapshot.fingerprint(workspace.project, name);
     let standing_reasons = workspace.standing_reasons(name, task)?;
     let decision = decision::decide(&snapshot, context.state().get(name), standing_reasons, &[]);
     let Decision::Run(reasons) = decision else {
-        let outputs = Some(files::hash_outputs(workspace.root(), &task.outputs)?);
+        let outputs = Some(workspace.hasher.hash_outputs(&task.outputs)?);
         return Ok(Outcome::Skipped(TaskResult { fingerprint, outputs }));
     };
     context.state().forget(name)?;
@@ -89,7 +88,7 @@ pub fn bring_up_to_date(
         return Err(Failure::OutputsNotCreated(missing));
     }
     // Recording comes last: a task that fails in any step above must run again.
-    let outputs = Some(files::hash_outputs(workspace.root(), &task.outputs)?);
+    let outputs = Some(workspace.hasher.hash_outputs(&task.outputs)?);
     context.state().record(name, snapshot)?;
     Ok(Outcome::Ran(TaskResult { fingerprint, outputs }))
 }
