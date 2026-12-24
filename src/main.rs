@@ -7,12 +7,14 @@ mod execute;
 mod files;
 mod graph;
 mod interrupt;
+mod listing;
 mod plan;
 mod process;
 mod project_path;
 mod scheduler;
 mod snapshot;
 mod state;
+mod suggestion;
 #[cfg(test)]
 mod test_dir;
 mod workspace;
@@ -55,6 +57,10 @@ fn run(options: &RunOptions) -> Result<ExitCode, Error> {
     let selected = graph::execution_order(&project.tasks, &options.targets)?;
     let workspace = Workspace { project: &project, forced: forced_tasks(options, &selected) };
     match options.mode {
+        Mode::List => {
+            listing::show(&project.tasks, &options.targets);
+            Ok(ExitCode::SUCCESS)
+        }
         Mode::DryRun => plan::explain(&workspace, &selected).map(prognosis_code),
         Mode::Execute => {
             scheduler::run(workspace, &selected, options.jobs).map(|summary| exit_code(&summary))

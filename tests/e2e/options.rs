@@ -94,3 +94,34 @@ fn records_of_older_versions_stay_valid() {
     let run = project.run(&[]).assert_code(0).assert_stdout("1 skipped");
     assert_eq!(run.stderr, "");
 }
+
+const DESCRIBED: &str = r#"
+[tasks.site]
+description = "Joins the pages"
+deps = ["header", "body"]
+[tasks.header]
+description = "Builds the title"
+commands = ["true"]
+[tasks.body]
+commands = ["true"]
+"#;
+
+#[test]
+fn list_shows_descriptions_and_dependencies_without_running() {
+    let project = TestProject::new(DESCRIBED);
+    let run = project.run(&["--list"]).assert_code(0);
+    assert_eq!(run.stdout, "body\nheader  Builds the title\nsite    Joins the pages (needs header, body)\n");
+    assert!(!project.exists(".anthill-tasks"));
+    let run = project.run(&["-l", "header"]).assert_code(0);
+    assert_eq!(run.stdout, "header  Builds the title\n");
+}
+
+#[test]
+fn a_mistyped_name_gets_a_suggestion() {
+    let project = TestProject::new(DESCRIBED);
+    project.run(&["haeder"]).assert_code(2).assert_stderr("unknown task 'haeder', did you mean 'header'?");
+    let run = project.run(&["deploy"]).assert_code(2).assert_stderr("unknown task 'deploy'");
+    assert!(!run.stderr.contains("did you mean"));
+    project.write("tasks.toml", &DESCRIBED.replace("\"body\"]", "\"bdy\"]"));
+    project.run(&[]).assert_code(2).assert_stderr("depends on unknown task 'bdy', did you mean 'body'?");
+}

@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::config::Tasks;
 use crate::error::Error;
+use crate::suggestion;
 
 #[cfg(test)]
 mod tests;
@@ -10,10 +11,14 @@ mod tests;
 pub fn validate(tasks: &Tasks) -> Result<(), Error> {
     for (name, task) in tasks {
         if let Some(unknown) = task.dependencies.iter().find(|dependency| !tasks.contains_key(*dependency)) {
-            return Err(Error::new(format!("task '{name}' depends on unknown task '{unknown}'")));
+            return Err(Error::new(format!("task '{name}' depends on {}", describe_unknown(tasks, unknown))));
         }
     }
     topological_order(tasks).map(|_| ())
+}
+
+fn describe_unknown(tasks: &Tasks, name: &str) -> String {
+    format!("unknown task '{name}'{}", suggestion::hint(name, tasks.keys()))
 }
 
 /// The targets and everything they depend on, dependencies first. No targets means all tasks.
@@ -25,7 +30,7 @@ pub fn execution_order<'a>(tasks: &'a Tasks, targets: &[String]) -> Result<Vec<&
     let mut selected = BTreeSet::new();
     for target in targets {
         let (name, _) =
-            tasks.get_key_value(target).ok_or_else(|| Error::new(format!("unknown task '{target}'")))?;
+            tasks.get_key_value(target).ok_or_else(|| Error::new(describe_unknown(tasks, target)))?;
         selected.insert(name.as_str());
         selected.extend(upstream(tasks, name));
     }

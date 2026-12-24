@@ -28,6 +28,7 @@ pub struct Project {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Task {
+    pub description: String,
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
     #[serde(rename = "deps")]
@@ -103,6 +104,9 @@ fn validate_name(name: &str) -> Result<(), Error> {
 fn validate_task(task: &mut Task) -> Result<(), Error> {
     if task.commands.is_empty() && task.dependencies.is_empty() {
         return Err(Error::new("needs at least one entry in 'commands' or 'deps'"));
+    }
+    if task.description.contains(char::is_control) {
+        return Err(Error::new("description must be a single line without control characters"));
     }
     if task.timeout_secs.is_some_and(|seconds| !(1..=MAX_TIMEOUT_SECS).contains(&seconds)) {
         return Err(Error::new(format!("timeout_secs must be from 1 to {MAX_TIMEOUT_SECS}")));

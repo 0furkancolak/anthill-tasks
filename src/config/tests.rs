@@ -41,6 +41,7 @@ fn rejects_invalid_tasks_by_name() {
     assert!(error_of("[tasks.a]\ncommands=['x']\ntimeout_secs=0").contains("task 'a': timeout_secs"));
     assert!(error_of("[tasks.a]\ncommands=['x']\noutputs=['../b']").contains("task 'a': path '../b'"));
     assert!(error_of("[tasks.a]\ncommands=['x']\ninputs=['a***']").contains("task 'a': input pattern"));
+    assert!(error_of("[tasks.a]\ncommands=['x']\ndescription=\"a\\nb\"").contains("single line"));
     assert!(error_of("[tasks.\"a b\"]\ncommands=['x']").contains("\"a b\""));
 }
 
