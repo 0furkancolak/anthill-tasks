@@ -1,0 +1,15 @@
+[package]
+name = "task-runner"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Skips unchanged tasks and runs the rest in parallel"
+publish = false
+
+[dependencies]
+glob = "0.3.4"
+nix = { version = "0.32.0", features = ["signal"] }
+serde = { version = "1.0.230", features = ["derive"] }
+sha2 = "0.11.3"
+signal-hook = "0.4.6"
+toml = "1.2.3"
