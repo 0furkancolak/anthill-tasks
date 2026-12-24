@@ -1,5 +1,6 @@
 //! Decides whether a task has to run and explains why. Shared by real and dry runs.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::snapshot::{Snapshot, is_covered};
@@ -23,6 +24,7 @@ pub enum Reason {
     Forced,
     AlwaysRuns,
     CommandsChanged,
+    EnvironmentChanged(String),
     OutputMissing(String),
     InputAdded(String),
     InputChanged(String),
@@ -46,6 +48,7 @@ pub fn decide(
     if current.commands != recorded.commands {
         reasons.push(Reason::CommandsChanged);
     }
+    reasons.extend(environment_changes(current, recorded));
     reasons.extend(input_changes(current, recorded, pending_outputs));
     reasons.extend(dependency_changes(current, recorded));
     if !reasons.is_empty() {
@@ -55,6 +58,13 @@ pub fn decide(
         unfinished if unfinished.is_empty() => Decision::Skip,
         unfinished => Decision::Undecided(unfinished),
     }
+}
+
+/// A variable that was added to or removed from the list also counts as changed.
+fn environment_changes(current: &Snapshot, recorded: &Snapshot) -> Vec<Reason> {
+    let names: BTreeSet<&String> = current.environment.keys().chain(recorded.environment.keys()).collect();
+    let is_changed = |name: &&String| current.environment.get(*name) != recorded.environment.get(*name);
+    names.into_iter().filter(is_changed).cloned().map(Reason::EnvironmentChanged).collect()
 }
 
 fn input_changes(current: &Snapshot, recorded: &Snapshot, pending_outputs: &[String]) -> Vec<Reason> {
@@ -112,6 +122,7 @@ impl fmt::Display for Reason {
             Self::Forced => formatter.write_str("forced"),
             Self::AlwaysRuns => formatter.write_str("always runs"),
             Self::CommandsChanged => formatter.write_str("commands changed"),
+            Self::EnvironmentChanged(name) => write!(formatter, "environment variable changed: {name}"),
             Self::OutputMissing(path) => write!(formatter, "output missing: {path}"),
             Self::InputAdded(path) => write!(formatter, "input added: {path}"),
             Self::InputChanged(path) => write!(formatter, "input changed: {path}"),

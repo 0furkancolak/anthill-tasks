@@ -1,3 +1,5 @@
+use std::os::unix::fs::PermissionsExt;
+
 use super::*;
 use crate::test_dir::TestDir;
 
@@ -6,6 +8,7 @@ fn snapshot() -> Snapshot {
         commands: "c".into(),
         inputs: [("dir/odd \"name\".txt".into(), "1".into())].into(),
         dependencies: BTreeMap::new(),
+        environment: BTreeMap::new(),
     }
 }
 
@@ -49,4 +52,13 @@ fn the_state_directory_hides_itself_from_git_and_file_watchers() {
     fs::write(&ignore_file, "edited by the user\n").unwrap();
     drop(StateLock::acquire(dir.path()).unwrap());
     assert_eq!(fs::read_to_string(&ignore_file).unwrap(), "edited by the user\n");
+}
+
+#[test]
+fn only_the_owner_can_read_the_records() {
+    let dir = TestDir::new();
+    let _lock = StateLock::acquire(dir.path()).unwrap();
+    State::load(dir.path()).unwrap().record("build", snapshot()).unwrap();
+    let metadata = fs::metadata(dir.path().join(STATE_DIR).join(STATE_FILE)).unwrap();
+    assert_eq!(metadata.permissions().mode() & 0o077, 0);
 }

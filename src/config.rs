@@ -33,6 +33,9 @@ pub struct Task {
     #[serde(rename = "deps")]
     pub dependencies: Vec<String>,
     pub commands: Vec<String>,
+    /// Names of environment variables whose values matter to the task.
+    #[serde(rename = "env")]
+    pub environment: Vec<String>,
     /// Run every time, even when nothing changed.
     pub always: bool,
     pub timeout_secs: Option<u64>,
@@ -104,10 +107,20 @@ fn validate_task(task: &mut Task) -> Result<(), Error> {
     if task.timeout_secs.is_some_and(|seconds| !(1..=MAX_TIMEOUT_SECS).contains(&seconds)) {
         return Err(Error::new(format!("timeout_secs must be from 1 to {MAX_TIMEOUT_SECS}")));
     }
+    task.environment.iter().try_for_each(|name| validate_variable(name))?;
     for path in task.inputs.iter_mut().chain(&mut task.outputs) {
         *path = project_path::normalize(path)?;
     }
     task.inputs.iter().try_for_each(|pattern| files::validate_pattern(pattern))
+}
+
+/// Does not repeat the value of `NAME=value` in the message because it may be secret.
+fn validate_variable(entry: &str) -> Result<(), Error> {
+    match entry.split_once('=') {
+        Some((name, _)) => Err(Error::new(format!("env entry '{name}' must be written without a value"))),
+        None if entry.is_empty() || entry.contains('\0') => Err(Error::new("env contains an invalid name")),
+        None => Ok(()),
+    }
 }
 
 /// Two tasks writing the same path would overwrite each other in an unpredictable order.

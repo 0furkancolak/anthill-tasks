@@ -1,6 +1,8 @@
 //! What a task looks like right now, in a form that can be stored and compared.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::env;
+use std::os::unix::ffi::OsStrExt;
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +16,9 @@ pub struct Snapshot {
     pub commands: Digest,
     pub inputs: BTreeMap<String, Digest>,
     pub dependencies: BTreeMap<String, TaskResult>,
+    /// Hashes of the values, which may be secret. Absent in records of older versions.
+    #[serde(default)]
+    pub environment: BTreeMap<String, Digest>,
 }
 
 /// What the dependents of a task need to know about it.
@@ -44,6 +49,7 @@ impl Snapshot {
             commands: files::hash_fields(&task.commands),
             inputs: hash_inputs(project, task, pending_outputs)?,
             dependencies,
+            environment: hash_environment(&task.environment),
         })
     }
 
@@ -60,6 +66,9 @@ impl Snapshot {
         for (dependency, result) in &self.dependencies {
             fields.extend(["dependency", dependency, &result.fingerprint]);
         }
+        for (variable, digest) in &self.environment {
+            fields.extend(["environment", variable, digest]);
+        }
         files::hash_fields(fields)
     }
 }
@@ -74,6 +83,14 @@ fn upstream_outputs(project: &Project, name: &str) -> Vec<String> {
         .filter_map(|dependency| project.tasks.get(dependency))
         .flat_map(|task| task.outputs.iter().cloned())
         .collect()
+}
+
+fn hash_environment(names: &[String]) -> BTreeMap<String, Digest> {
+    let hash = |name: &String| match env::var_os(name) {
+        Some(value) => files::hash_fields([b"set", value.as_bytes()]),
+        None => files::hash_fields(["unset"]),
+    };
+    names.iter().map(|name| (name.clone(), hash(name))).collect()
 }
 
 fn hash_inputs(

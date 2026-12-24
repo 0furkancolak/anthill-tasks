@@ -50,3 +50,10 @@ fn rejects_outputs_shared_by_two_tasks() {
         error_of("[tasks.a]\ncommands=['x']\noutputs=['out']\n[tasks.b]\ncommands=['x']\noutputs=['out/b']");
     assert!(message.contains("'a' and 'b' have overlapping outputs"), "{message}");
 }
+
+#[test]
+fn a_value_written_into_env_is_rejected_without_repeating_it() {
+    let message = error_of("[tasks.a]\ncommands=['x']\nenv=['TOKEN=secret']");
+    assert!(message.contains("'TOKEN' must be written without a value"), "{message}");
+    assert!(!message.contains("secret"), "{message}");
+}
