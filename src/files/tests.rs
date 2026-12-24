@@ -72,3 +72,13 @@ fn matches_a_known_sha256_value() {
     let expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     assert_eq!(hash_path(&dir.path().join("abc")).unwrap(), expected);
 }
+
+#[test]
+fn recognizes_patterns_that_refer_to_an_output() {
+    for pattern in ["out", "out/a/b", "out/a/*.o", "out/a/**/x"] {
+        assert!(reads_from(pattern, "out/a"), "{pattern}");
+    }
+    for pattern in ["out/ab", "other/*", "**/*.c", "out/a?", "out/*", "*"] {
+        assert!(!reads_from(pattern, "out/a"), "{pattern}");
+    }
+}

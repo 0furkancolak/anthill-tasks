@@ -11,6 +11,7 @@ mod interrupt;
 mod listing;
 mod plan;
 mod process;
+mod producers;
 mod project_path;
 mod scheduler;
 mod snapshot;

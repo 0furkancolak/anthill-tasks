@@ -11,7 +11,7 @@ use crate::decision::{self, Decision};
 use crate::error::Error;
 use crate::interrupt::Interrupt;
 use crate::process::{self, CommandEnd, StopConditions};
-use crate::snapshot::{Results, Snapshot, TaskResult};
+use crate::snapshot::{Results, TaskResult};
 use crate::state::State;
 use crate::workspace::Workspace;
 
@@ -72,7 +72,7 @@ pub fn bring_up_to_date(
 ) -> Result<Outcome, Failure> {
     let workspace = &context.workspace;
     // Taken before the commands run: an input edited meanwhile then differs from the record next time.
-    let snapshot = Snapshot::take(workspace, task, results, &[])?;
+    let snapshot = workspace.snapshot(name, task, results, &[])?;
     let fingerprint = snapshot.fingerprint(workspace.project, name);
     let standing_reasons = workspace.standing_reasons(name, task)?;
     let decision = decision::decide(&snapshot, context.state().get(name), standing_reasons, &[]);

@@ -8,6 +8,8 @@ use crate::decision::Reason;
 use crate::error::Error;
 use crate::files;
 use crate::hashing::Hasher;
+use crate::producers;
+use crate::snapshot::{Results, Snapshot};
 
 pub struct Workspace<'a> {
     pub project: &'a Project,
@@ -19,6 +21,21 @@ pub struct Workspace<'a> {
 impl Workspace<'_> {
     pub fn root(&self) -> &Path {
         &self.project.root
+    }
+
+    /// Takes a snapshot and warns about missing entries in `deps`, even if an input is missing
+    /// because of that.
+    pub fn snapshot(
+        &self,
+        name: &str,
+        task: &Task,
+        results: &Results,
+        pending_outputs: &[String],
+    ) -> Result<Snapshot, Error> {
+        let snapshot = Snapshot::take(self, task, results, pending_outputs);
+        let input_files = snapshot.iter().flat_map(|snapshot| snapshot.inputs.keys());
+        producers::warn_about_undeclared(&self.project.tasks, name, task, input_files);
+        snapshot
     }
 
     /// Reasons to run that do not depend on the record of the last run.

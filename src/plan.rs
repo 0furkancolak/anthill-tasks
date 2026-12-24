@@ -4,7 +4,8 @@ use crate::config::Task;
 use crate::console;
 use crate::decision::{self, Decision};
 use crate::error::Error;
-use crate::snapshot::{Results, Snapshot, TaskResult};
+use crate::graph;
+use crate::snapshot::{Results, TaskResult};
 use crate::state::State;
 use crate::workspace::Workspace;
 
@@ -25,7 +26,7 @@ pub enum Prognosis {
 
 pub fn explain(workspace: &Workspace<'_>, selected: &[&str]) -> Result<Prognosis, Error> {
     let state = State::load(workspace.root())?;
-    let mut plan = Plan { workspace, state, results: Results::new(), pending_outputs: Vec::new() };
+    let mut plan = Plan { workspace, state, results: Results::new() };
     let width = selected.iter().map(|name| name.len()).max().unwrap_or(0);
     let mut prognosis = Prognosis::CanSucceed;
     for name in selected {
@@ -44,8 +45,6 @@ struct Plan<'a> {
     state: State,
     /// Has no entry for tasks that would fail or never be reached.
     results: Results,
-    /// Outputs of the tasks that would run, whose contents are therefore unknown.
-    pending_outputs: Vec<String>,
 }
 
 impl Plan<'_> {
@@ -58,17 +57,22 @@ impl Plan<'_> {
         self.decide(name, task).map_or_else(Forecast::Failing, Forecast::Decided)
     }
 
+    /// Outputs of earlier tasks that would run, whose contents are therefore unknown.
+    fn pending_outputs(&self, name: &str) -> Vec<String> {
+        let tasks = &self.workspace.project.tasks;
+        let is_pending = |name: &&str| self.results.get(*name).is_some_and(|result| result.outputs.is_none());
+        let pending = graph::upstream(tasks, name).into_iter().filter(is_pending);
+        pending.flat_map(|name| tasks[name].outputs.iter().cloned()).collect()
+    }
+
     fn decide(&mut self, name: &str, task: &Task) -> Result<Decision, Error> {
-        let current = Snapshot::take(self.workspace, task, &self.results, &self.pending_outputs)?;
+        let pending_outputs = self.pending_outputs(name);
+        let current = self.workspace.snapshot(name, task, &self.results, &pending_outputs)?;
         let standing_reasons = self.workspace.standing_reasons(name, task)?;
-        let decision =
-            decision::decide(&current, self.state.get(name), standing_reasons, &self.pending_outputs);
+        let decision = decision::decide(&current, self.state.get(name), standing_reasons, &pending_outputs);
         let outputs = match decision {
             Decision::Skip => Some(self.workspace.hasher.hash_outputs(&task.outputs)?),
-            Decision::Run(_) | Decision::Undecided(_) => {
-                self.pending_outputs.extend(task.outputs.iter().cloned());
-                None
-            }
+            Decision::Run(_) | Decision::Undecided(_) => None,
         };
         let fingerprint = current.fingerprint(self.workspace.project, name);
         self.results.insert(name.to_owned(), TaskResult { fingerprint, outputs });

@@ -41,6 +41,7 @@ impl Snapshot {
         results: &Results,
         pending_outputs: &[String],
     ) -> Result<Self, Error> {
+        let inputs = hash_inputs(workspace, task, pending_outputs)?;
         let dependencies = task
             .dependencies
             .iter()
@@ -48,7 +49,7 @@ impl Snapshot {
             .collect();
         Ok(Self {
             commands: files::hash_fields(&task.commands),
-            inputs: hash_inputs(workspace, task, pending_outputs)?,
+            inputs,
             dependencies,
             environment: hash_environment(&task.environment),
         })

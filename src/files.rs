@@ -39,10 +39,26 @@ pub fn expand_input(root: &Path, pattern: &str) -> Result<Option<BTreeSet<String
     if exists(root, pattern)? {
         return files_under(root, pattern).map(Some);
     }
-    if !pattern.contains(['*', '?', '[']) {
+    if !has_wildcard(pattern) {
         return Ok(None);
     }
     expand_glob(root, pattern).map(Some)
+}
+
+fn has_wildcard(text: &str) -> bool {
+    text.contains(['*', '?', '['])
+}
+
+/// Whether an input pattern is certain to read from an output, judging by the paths alone.
+///
+/// A wildcard that matches the output itself does not count: directories are not inputs, and
+/// whether the output is one is unknown until it exists.
+pub fn reads_from(pattern: &str, output: &str) -> bool {
+    if !has_wildcard(pattern) {
+        return project_path::overlaps(pattern, output);
+    }
+    let fixed_parts: Vec<&str> = pattern.split('/').take_while(|part| !has_wildcard(part)).collect();
+    project_path::is_within(&fixed_parts.join("/"), output)
 }
 
 fn expand_glob(root: &Path, pattern: &str) -> Result<BTreeSet<String>, Error> {
