@@ -1,13 +1,13 @@
 //! `--dry-run`: explains every decision without running or writing anything.
 
-use crate::config::{Project, Task};
+use crate::config::Task;
 use crate::console;
 use crate::decision::{self, Decision};
 use crate::error::Error;
-use crate::execute;
 use crate::files;
 use crate::snapshot::{Results, Snapshot, TaskResult};
 use crate::state::State;
+use crate::workspace::Workspace;
 
 /// What a dry run predicts for one task.
 enum Forecast {
@@ -24,13 +24,13 @@ pub enum Prognosis {
     WouldFail,
 }
 
-pub fn explain(project: &Project, selected: &[&str]) -> Result<Prognosis, Error> {
-    let state = State::load(&project.root)?;
-    let mut plan = Plan { project, state, results: Results::new(), pending_outputs: Vec::new() };
+pub fn explain(workspace: &Workspace<'_>, selected: &[&str]) -> Result<Prognosis, Error> {
+    let state = State::load(workspace.root())?;
+    let mut plan = Plan { workspace, state, results: Results::new(), pending_outputs: Vec::new() };
     let width = selected.iter().map(|name| name.len()).max().unwrap_or(0);
     let mut prognosis = Prognosis::CanSucceed;
     for name in selected {
-        let Some(task) = project.tasks.get(*name) else { continue };
+        let Some(task) = workspace.project.tasks.get(*name) else { continue };
         let forecast = plan.forecast(name, task);
         if matches!(forecast, Forecast::Failing(_)) {
             prognosis = Prognosis::WouldFail;
@@ -41,7 +41,7 @@ pub fn explain(project: &Project, selected: &[&str]) -> Result<Prognosis, Error>
 }
 
 struct Plan<'a> {
-    project: &'a Project,
+    workspace: &'a Workspace<'a>,
     state: State,
     /// Has no entry for tasks that would fail or never be reached.
     results: Results,
@@ -60,18 +60,18 @@ impl Plan<'_> {
     }
 
     fn decide(&mut self, name: &str, task: &Task) -> Result<Decision, Error> {
-        let root = &self.project.root;
-        let current = Snapshot::take(self.project, task, &self.results, &self.pending_outputs)?;
-        let missing = execute::missing_outputs(root, task)?;
-        let decision = decision::decide(&current, self.state.get(name), missing, &self.pending_outputs);
+        let current = Snapshot::take(self.workspace.project, task, &self.results, &self.pending_outputs)?;
+        let standing_reasons = self.workspace.standing_reasons(name, task)?;
+        let decision =
+            decision::decide(&current, self.state.get(name), standing_reasons, &self.pending_outputs);
         let outputs = match decision {
-            Decision::Skip => Some(files::hash_outputs(root, &task.outputs)?),
+            Decision::Skip => Some(files::hash_outputs(self.workspace.root(), &task.outputs)?),
             Decision::Run(_) | Decision::Undecided(_) => {
                 self.pending_outputs.extend(task.outputs.iter().cloned());
                 None
             }
         };
-        let fingerprint = current.fingerprint(self.project, name);
+        let fingerprint = current.fingerprint(self.workspace.project, name);
         self.results.insert(name.to_owned(), TaskResult { fingerprint, outputs });
         Ok(decision)
     }

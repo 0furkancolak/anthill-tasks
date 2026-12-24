@@ -15,7 +15,9 @@ mod snapshot;
 mod state;
 #[cfg(test)]
 mod test_dir;
+mod workspace;
 
+use std::collections::BTreeSet;
 use std::process::ExitCode;
 
 use cli::{Invocation, Mode, RunOptions};
@@ -23,6 +25,7 @@ use config::Project;
 use error::Error;
 use plan::Prognosis;
 use scheduler::Summary;
+use workspace::Workspace;
 
 const EXIT_TASK_FAILED: u8 = 1;
 const EXIT_INVALID_INPUT: u8 = 2;
@@ -50,9 +53,22 @@ fn dispatch(invocation: Invocation) -> Result<ExitCode, Error> {
 fn run(options: &RunOptions) -> Result<ExitCode, Error> {
     let project = Project::load(&options.file)?;
     let selected = graph::execution_order(&project.tasks, &options.targets)?;
+    let workspace = Workspace { project: &project, forced: forced_tasks(options, &selected) };
     match options.mode {
-        Mode::DryRun => plan::explain(&project, &selected).map(prognosis_code),
-        Mode::Execute => scheduler::run(&project, &selected, options.jobs).map(|summary| exit_code(&summary)),
+        Mode::DryRun => plan::explain(&workspace, &selected).map(prognosis_code),
+        Mode::Execute => {
+            scheduler::run(workspace, &selected, options.jobs).map(|summary| exit_code(&summary))
+        }
+    }
+}
+
+/// Named tasks are forced without their dependencies, which are only there because they are needed.
+fn forced_tasks<'a>(options: &RunOptions, selected: &[&'a str]) -> BTreeSet<&'a str> {
+    let is_named =
+        |name: &&str| options.targets.is_empty() || options.targets.iter().any(|target| target == name);
+    match options.force {
+        true => selected.iter().copied().filter(is_named).collect(),
+        false => BTreeSet::new(),
     }
 }
 

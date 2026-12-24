@@ -20,6 +20,8 @@ pub enum Decision {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Reason {
     NoRecord,
+    Forced,
+    AlwaysRuns,
     CommandsChanged,
     OutputMissing(String),
     InputAdded(String),
@@ -34,17 +36,16 @@ pub enum Reason {
 pub fn decide(
     current: &Snapshot,
     recorded: Option<&Snapshot>,
-    missing_outputs: Vec<String>,
+    standing_reasons: Vec<Reason>,
     pending_outputs: &[String],
 ) -> Decision {
     let Some(recorded) = recorded else {
         return Decision::Run(vec![Reason::NoRecord]);
     };
-    let mut reasons = Vec::new();
+    let mut reasons = standing_reasons;
     if current.commands != recorded.commands {
         reasons.push(Reason::CommandsChanged);
     }
-    reasons.extend(missing_outputs.into_iter().map(Reason::OutputMissing));
     reasons.extend(input_changes(current, recorded, pending_outputs));
     reasons.extend(dependency_changes(current, recorded));
     if !reasons.is_empty() {
@@ -108,6 +109,8 @@ impl fmt::Display for Reason {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoRecord => formatter.write_str("no successful run recorded"),
+            Self::Forced => formatter.write_str("forced"),
+            Self::AlwaysRuns => formatter.write_str("always runs"),
             Self::CommandsChanged => formatter.write_str("commands changed"),
             Self::OutputMissing(path) => write!(formatter, "output missing: {path}"),
             Self::InputAdded(path) => write!(formatter, "input added: {path}"),

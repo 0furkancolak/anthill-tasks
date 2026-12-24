@@ -33,6 +33,8 @@ pub struct Task {
     #[serde(rename = "deps")]
     pub dependencies: Vec<String>,
     pub commands: Vec<String>,
+    /// Run every time, even when nothing changed.
+    pub always: bool,
     pub timeout_secs: Option<u64>,
 }
 

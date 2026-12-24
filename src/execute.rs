@@ -1,12 +1,11 @@
 //! Brings a single task up to date.
 
 use std::fmt;
-use std::path::Path;
 use std::process::ExitStatus;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use crate::config::{Project, Task};
+use crate::config::Task;
 use crate::console;
 use crate::decision::{self, Decision};
 use crate::error::Error;
@@ -15,9 +14,10 @@ use crate::interrupt::Interrupt;
 use crate::process::{self, CommandEnd, StopConditions};
 use crate::snapshot::{Results, Snapshot, TaskResult};
 use crate::state::State;
+use crate::workspace::Workspace;
 
 pub struct Context<'a> {
-    pub project: &'a Project,
+    pub workspace: Workspace<'a>,
     pub state: Mutex<State>,
     pub interrupt: Interrupt,
 }
@@ -71,25 +71,25 @@ pub fn bring_up_to_date(
     task: &Task,
     results: &Results,
 ) -> Result<Outcome, Failure> {
-    let root = &context.project.root;
+    let workspace = &context.workspace;
     // Taken before the commands run: an input edited meanwhile then differs from the record next time.
-    let snapshot = Snapshot::take(context.project, task, results, &[])?;
-    let fingerprint = snapshot.fingerprint(context.project, name);
-    let missing = missing_outputs(root, task)?;
-    let decision = decision::decide(&snapshot, context.state().get(name), missing, &[]);
+    let snapshot = Snapshot::take(workspace.project, task, results, &[])?;
+    let fingerprint = snapshot.fingerprint(workspace.project, name);
+    let standing_reasons = workspace.standing_reasons(name, task)?;
+    let decision = decision::decide(&snapshot, context.state().get(name), standing_reasons, &[]);
     let Decision::Run(reasons) = decision else {
-        let outputs = Some(files::hash_outputs(root, &task.outputs)?);
+        let outputs = Some(files::hash_outputs(workspace.root(), &task.outputs)?);
         return Ok(Outcome::Skipped(TaskResult { fingerprint, outputs }));
     };
     context.state().forget(name)?;
     console::line(&format!("run   {name}: {}", decision::describe(&reasons)));
     run_commands(context, name, task)?;
-    let missing = missing_outputs(root, task)?;
+    let missing = workspace.missing_outputs(task)?;
     if !missing.is_empty() {
         return Err(Failure::OutputsNotCreated(missing));
     }
     // Recording comes last: a task that fails in any step above must run again.
-    let outputs = Some(files::hash_outputs(root, &task.outputs)?);
+    let outputs = Some(files::hash_outputs(workspace.root(), &task.outputs)?);
     context.state().record(name, snapshot)?;
     Ok(Outcome::Ran(TaskResult { fingerprint, outputs }))
 }
@@ -101,7 +101,7 @@ fn run_commands(context: &Context<'_>, name: &str, task: &Task) -> Result<(), Fa
         interrupt: &context.interrupt,
     };
     for (index, command) in task.commands.iter().enumerate() {
-        let end = process::run_shell(command, &context.project.root, name, &stop)
+        let end = process::run_shell(command, context.workspace.root(), name, &stop)
             .map_err(|cause| Error::new(format!("cannot run command {}: {cause}", index + 1)))?;
         match end {
             CommandEnd::Exited(status) if status.success() => {}
@@ -119,14 +119,4 @@ fn run_commands(context: &Context<'_>, name: &str, task: &Task) -> Result<(), Fa
         }
     }
     Ok(())
-}
-
-pub fn missing_outputs(root: &Path, task: &Task) -> Result<Vec<String>, Error> {
-    let mut missing = Vec::new();
-    for output in &task.outputs {
-        if !files::exists(root, output)? {
-            missing.push(output.clone());
-        }
-    }
-    Ok(missing)
 }

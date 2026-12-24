@@ -19,6 +19,7 @@ Options:
   -f, --file <PATH>  Tasks file (default: tasks.toml)
   -j, --jobs <N>     Tasks to run at the same time (default: number of CPUs)
   -n, --dry-run      Explain what would run and why, without running anything
+      --force        Run the named tasks (all if none is named) even if unchanged
   -h, --help         Show this help
   -V, --version      Show the version
 
@@ -40,6 +41,7 @@ pub struct RunOptions {
     pub file: PathBuf,
     pub jobs: NonZeroUsize,
     pub mode: Mode,
+    pub force: bool,
     pub targets: Vec<String>,
 }
 
@@ -65,6 +67,7 @@ pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Invocation, Er
                 "-h" | "--help" => return Ok(Invocation::Help),
                 "-V" | "--version" => return Ok(Invocation::Version),
                 "-n" | "--dry-run" => options.mode = Mode::DryRun,
+                "--force" => options.force = true,
                 other if other.starts_with('-') => return Err(usage(&format!("unknown option '{other}'"))),
                 _ => options.targets.push(argument),
             },
@@ -78,6 +81,7 @@ fn default_options() -> RunOptions {
         file: PathBuf::from(DEFAULT_FILE),
         jobs: thread::available_parallelism().unwrap_or(NonZeroUsize::MIN),
         mode: Mode::Execute,
+        force: false,
         targets: Vec::new(),
     }
 }

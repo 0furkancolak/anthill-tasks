@@ -5,13 +5,13 @@ use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, Scope};
 
-use crate::config::Project;
 use crate::console;
 use crate::error::Error;
 use crate::execute::{self, Context, Failure, Outcome};
 use crate::interrupt::Interrupt;
 use crate::snapshot::Results;
 use crate::state::{State, StateLock};
+use crate::workspace::Workspace;
 
 #[derive(Default)]
 pub struct Summary {
@@ -36,12 +36,12 @@ struct Scheduler<'a> {
     summary: Summary,
 }
 
-pub fn run(project: &Project, selected: &[&str], jobs: NonZeroUsize) -> Result<Summary, Error> {
-    let _lock = StateLock::acquire(&project.root)?;
-    let state = State::load(&project.root)?;
+pub fn run(workspace: Workspace<'_>, selected: &[&str], jobs: NonZeroUsize) -> Result<Summary, Error> {
+    let _lock = StateLock::acquire(workspace.root())?;
+    let state = State::load(workspace.root())?;
     let interrupt = Interrupt::listen()
         .map_err(|cause| Error::new(format!("cannot listen for interrupt signals: {cause}")))?;
-    let context = Context { project, state: Mutex::new(state), interrupt };
+    let context = Context { workspace, state: Mutex::new(state), interrupt };
     let scheduler = Scheduler {
         context: &context,
         waiting: selected.to_vec(),
@@ -90,7 +90,7 @@ impl<'a> Scheduler<'a> {
         'a: 'scope,
     {
         let context = self.context;
-        let task = &context.project.tasks[name];
+        let task = &context.workspace.project.tasks[name];
         let result_of = |name: &String| self.results.get(name).map(|result| (name.clone(), result.clone()));
         let results: Results = task.dependencies.iter().filter_map(result_of).collect();
         scope.spawn(move || {
@@ -124,7 +124,7 @@ impl<'a> Scheduler<'a> {
     }
 
     fn is_ready(&self, name: &str) -> bool {
-        let dependencies = &self.context.project.tasks[name].dependencies;
+        let dependencies = &self.context.workspace.project.tasks[name].dependencies;
         dependencies.iter().all(|dependency| self.results.contains_key(dependency))
     }
 
