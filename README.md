@@ -87,11 +87,15 @@ Yollar görev dosyasının bulunduğu dizine göredir ve dışına çıkamaz. Ko
 3. Fark varsa veya bir çıktı eksikse görevin eski kaydı **önce silinir**, sonra komutlar çalışır. Yeni kayıt ancak bütün komutlar başarılı olup çıktılar oluşunca yazılır. Bu yüzden başarısız olan, süresi dolan veya yarıda kesilen görev güncel sayılmaz.
 4. Bir görev başarısız olunca yenisi başlatılmaz. O sırada çalışanlar bitirilir ve başarılı olanlar kaydedilir.
 
-Kayıtlar görev dosyasının yanındaki `.anthill-tasks/state.toml` içindedir. Bu dizini `.gitignore` dosyanıza ekleyebilirsiniz. Silerseniz her görev bir kez yeniden çalışır.
+Kayıtlar görev dosyasının yanındaki `.anthill-tasks/state.toml` içindedir. Dizinin içine `*` yazan bir `.gitignore` konur, bu yüzden git ve `.gitignore` kurallarına uyan dosya izleyiciler onu görmez. Kendi yazdığınız bir `.gitignore` varsa değiştirilmez. Dizini silerseniz her görev bir kez yeniden çalışır.
+
+Görevlerin çıktıları (`dist/`, `build/` gibi) bu kapsamda değildir, onları projenizin `.gitignore` dosyasına sizin eklemeniz gerekir. Eklemezseniz programı bir dosya izleyiciyle çalıştırdığınızda her çıktı yeni bir çalıştırma başlatabilir.
 
 **Bağımlılıklar.** Bir bağımlılığın girdisi veya komutu değişirse ona bağlı görevler de çalışır. Bağımlılık yalnızca silinen çıktısını yeniden üretir ve sonuç aynı çıkarsa bağlı görevler atlanır. Sonuç önceden bilinemediği için `--dry-run` bu durumda `maybe` yazar. Girdisi bulunamayan görev `error`, ona bağlı olduğu için sırası gelmeyecek görev `block` satırıyla gösterilir.
 
 **Süreçler.** Her komut kendi süreç grubunda çalışır. Süre dolunca veya Ctrl+C gelince gruba SIGTERM, 2 saniye sonra hâlâ yaşayan varsa SIGKILL gönderilir. Komut normal bittiğinde arkada bıraktığı süreçler de kapatılır, yani görevle kalıcı bir sunucu başlatılamaz.
+
+**Çıktı.** Bir görevin yazdığı her şey, hata çıktısı (stderr) dahil, yazıldığı sırayla ve başında görevin adıyla **stdout**'a gider. stderr'e yalnızca programın kendi hata ve uyarıları yazılır. İki akış ayrı tutulsaydı satırların sırası korunamazdı.
 
 ## Sınırlar
 
@@ -107,5 +111,6 @@ Kayıtlar görev dosyasının yanındaki `.anthill-tasks/state.toml` içindedir.
 - Programın kendisi SIGKILL ile öldürülürse çalışan komutlar kapatılamaz. `setsid` ile gruptan ayrılan süreçler de kapatılamaz.
 - `nohup` altında bile SIGHUP çalışmayı durdurur.
 - Komutların girdisi kapalıdır ve çıktısı terminale değil boruya gider. Soru soran komutlar çalışmaz, bazı araçlar renk kullanmaz.
+- Görevlerin stdout ve stderr çıktısı birbirinden ayrılamaz. Ayırmanız gerekirse komutun içinde `2> hata.log` gibi bir yönlendirme kullanabilirsiniz.
 - Aynı dizinde aynı anda tek çalıştırma olabilir, ikincisi hata verir.
 - Görev dosyası en çok 1 MiB ve 1000 görev olabilir.

@@ -16,9 +16,9 @@ pub fn warning(text: &str) {
 }
 
 /// Writes one line of task output, prefixed with the name of the task.
-pub fn task_output(mut destination: impl Write, task: &str, text: &[u8]) {
+pub fn task_output(task: &str, text: &[u8]) {
     let mut message = format!("[{task}] ").into_bytes();
     message.extend_from_slice(text);
     message.push(b'\n');
-    let _ = destination.write_all(&message);
+    let _ = io::stdout().lock().write_all(&message);
 }

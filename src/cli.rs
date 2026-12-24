@@ -20,7 +20,11 @@ Options:
   -j, --jobs <N>     Tasks to run at the same time (default: number of CPUs)
   -n, --dry-run      Explain what would run and why, without running anything
   -h, --help         Show this help
-  -V, --version      Show the version";
+  -V, --version      Show the version
+
+Everything a task prints, including its error output, goes to standard output
+in the order it was written. Standard error only carries messages of
+anthill-tasks itself.";
 
 const DEFAULT_FILE: &str = "tasks.toml";
 

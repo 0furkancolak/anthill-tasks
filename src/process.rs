@@ -1,10 +1,10 @@
 //! Runs one shell command and makes sure that none of its processes outlive it.
 
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -51,12 +51,13 @@ pub fn run_shell(
     if let Some(end) = stop.check() {
         return Ok(end);
     }
-    let mut group = ProcessGroup::spawn(command, directory)?;
-    let output_closed = forward_output(&mut group.leader, task);
+    let (output, output_writer) = io::pipe()?;
+    let mut group = ProcessGroup::spawn(command, directory, output_writer)?;
+    let output_closed = forward_output(output, task);
     let end = group.wait(stop);
     // Kills background processes, which would otherwise keep the output open.
     drop(group);
-    // Nothing is ever sent: this returns once every reader has dropped its sender.
+    // Nothing is ever sent: this returns once the reader has dropped its sender.
     let _ = output_closed.recv_timeout(OUTPUT_GRACE);
     end
 }
@@ -67,14 +68,15 @@ struct ProcessGroup {
 }
 
 impl ProcessGroup {
-    fn spawn(command: &str, directory: &Path) -> io::Result<Self> {
+    /// Both output streams share one pipe. With two, the order in which lines were written is lost.
+    fn spawn(command: &str, directory: &Path, output: PipeWriter) -> io::Result<Self> {
         let leader = Command::new("sh")
             .arg("-c")
             .arg(command)
             .current_dir(directory)
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stdout(output.try_clone()?)
+            .stderr(output)
             .process_group(0)
             .spawn()?;
         Ok(Self { leader })
@@ -123,37 +125,23 @@ impl Drop for ProcessGroup {
 }
 
 /// Copies the output in the background. The returned channel closes when all of it was copied.
-fn forward_output(child: &mut Child, task: &str) -> Receiver<()> {
+fn forward_output(output: PipeReader, task: &str) -> Receiver<()> {
     let (open, closed) = mpsc::channel();
-    if let Some(stdout) = child.stdout.take() {
-        spawn_reader(stdout, io::stdout(), task, open.clone());
-    }
-    if let Some(stderr) = child.stderr.take() {
-        spawn_reader(stderr, io::stderr(), task, open);
-    }
+    let task = task.to_owned();
+    thread::spawn(move || {
+        copy_lines(BufReader::new(output), &task);
+        drop(open);
+    });
     closed
 }
 
-fn spawn_reader(
-    source: impl Read + Send + 'static,
-    destination: impl Write + Send + 'static,
-    task: &str,
-    open: Sender<()>,
-) {
-    let task = task.to_owned();
-    thread::spawn(move || {
-        copy_lines(BufReader::new(source), destination, &task);
-        drop(open);
-    });
-}
-
-fn copy_lines(mut source: impl BufRead, mut destination: impl Write, task: &str) {
+fn copy_lines(mut source: impl BufRead, task: &str) {
     let mut line = Vec::new();
     loop {
         line.clear();
         match source.by_ref().take(MAX_LINE_BYTES).read_until(b'\n', &mut line) {
             Ok(0) | Err(_) => return,
-            Ok(_) => console::task_output(&mut destination, task, line.strip_suffix(b"\n").unwrap_or(&line)),
+            Ok(_) => console::task_output(task, line.strip_suffix(b"\n").unwrap_or(&line)),
         }
     }
 }

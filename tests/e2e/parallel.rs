@@ -45,7 +45,15 @@ fn a_running_task_may_finish_after_another_one_failed() {
 fn output_lines_carry_the_task_name() {
     let project = TestProject::new("[tasks.a]\ncommands = ['echo out; echo err >&2; printf unfinished']");
     let run = project.run(&[]).assert_code(0);
-    run.assert_stdout("[a] out\n").assert_stdout("[a] unfinished\n").assert_stderr("[a] err\n");
+    run.assert_stdout("[a] out\n").assert_stdout("[a] err\n").assert_stdout("[a] unfinished\n");
+}
+
+#[test]
+fn normal_and_error_output_keep_the_order_in_which_they_were_written() {
+    let project =
+        TestProject::new("[tasks.a]\ncommands = ['echo 1; echo 2 >&2; echo 3; echo 4 >&2; echo 5; false']");
+    let run = project.run(&[]).assert_code(1).assert_stdout("[a] 1\n[a] 2\n[a] 3\n[a] 4\n[a] 5\n");
+    assert_eq!(run.stderr, "error: task 'a': command 1 of 1 failed (exit status: 1)\n");
 }
 
 #[test]
