@@ -25,7 +25,7 @@ fn records_survive_a_reload_until_forgotten() {
 fn damaged_or_foreign_records_are_ignored() {
     let dir = TestDir::new();
     for contents in ["not toml [", "version = 999\n[tasks]\n"] {
-        dir.write(".task-runner/state.toml", contents);
+        dir.write(".anthill-tasks/state.toml", contents);
         assert!(State::load(dir.path()).unwrap().records.tasks.is_empty(), "{contents}");
     }
 }

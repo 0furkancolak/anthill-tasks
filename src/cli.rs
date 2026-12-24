@@ -11,7 +11,7 @@ mod tests;
 pub const HELP: &str = "\
 Runs the tasks of a TOML file, skipping those that are unchanged.
 
-Usage: task-runner [OPTIONS] [TASK]...
+Usage: anthill-tasks [OPTIONS] [TASK]...
 
 Without a TASK every task is considered. Dependencies are always included.
 

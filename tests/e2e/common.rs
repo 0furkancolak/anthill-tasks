@@ -23,7 +23,7 @@ pub struct Run {
 impl TestProject {
     pub fn new(tasks: &str) -> Self {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!("task-runner-e2e-{}-{id}", process::id()));
+        let root = std::env::temp_dir().join(format!("anthill-tasks-e2e-{}-{id}", process::id()));
         fs::create_dir_all(&root).unwrap();
         let project = Self { root };
         project.write("tasks.toml", tasks);
@@ -53,7 +53,7 @@ impl TestProject {
     }
 
     pub fn command(&self, arguments: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_task-runner"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_anthill-tasks"));
         command.args(arguments).current_dir(&self.root).stdout(Stdio::piped()).stderr(Stdio::piped());
         command
     }

@@ -10,7 +10,7 @@ fn names(files: Option<BTreeSet<String>>) -> Vec<String> {
 #[test]
 fn expands_globs_to_visible_files_only() {
     let dir = TestDir::new();
-    for file in ["src/a.c", "src/deep/b.c", "src/.hidden.c", "src/note.txt", ".task-runner/x.c"] {
+    for file in ["src/a.c", "src/deep/b.c", "src/.hidden.c", "src/note.txt", ".anthill-tasks/x.c"] {
         dir.write(file, "");
     }
     let expand = |pattern| names(expand_input(dir.path(), pattern).unwrap());

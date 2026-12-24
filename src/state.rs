@@ -14,7 +14,7 @@ use crate::snapshot::Snapshot;
 #[cfg(test)]
 mod tests;
 
-pub const STATE_DIR: &str = ".task-runner";
+pub const STATE_DIR: &str = ".anthill-tasks";
 const STATE_FILE: &str = "state.toml";
 const TEMPORARY_FILE: &str = "state.toml.new";
 const LOCK_FILE: &str = "lock";
@@ -51,7 +51,7 @@ impl StateLock {
         match file.try_lock() {
             Ok(()) => Ok(Self { _file: file }),
             Err(TryLockError::WouldBlock) => {
-                Err(Error::new(format!("another task-runner is already running in {}", root.display())))
+                Err(Error::new(format!("another anthill-tasks is already running in {}", root.display())))
             }
             Err(TryLockError::Error(cause)) => Err(Error::io("lock", &path, &cause)),
         }

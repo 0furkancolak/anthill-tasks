@@ -8,7 +8,7 @@ fn normalizes_equivalent_spellings() {
 
 #[test]
 fn rejects_paths_outside_the_project() {
-    for path in ["", ".", "/etc/passwd", "../other", "src/../../other", ".task-runner/state.toml"] {
+    for path in ["", ".", "/etc/passwd", "../other", "src/../../other", ".anthill-tasks/state.toml"] {
         assert!(normalize(path).is_err(), "{path:?}");
     }
 }

@@ -109,7 +109,7 @@ fn a_dry_run_changes_nothing() {
     let dry = project.run(&["--dry-run"]).assert_code(0);
     dry.assert_stdout("run    gen    no successful run recorded");
     assert!(!project.exists("gen.txt"));
-    assert!(!project.exists(".task-runner"));
+    assert!(!project.exists(".anthill-tasks"));
 }
 
 #[test]

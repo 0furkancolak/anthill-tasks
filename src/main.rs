@@ -40,7 +40,7 @@ fn main() -> ExitCode {
 fn dispatch(invocation: Invocation) -> Result<ExitCode, Error> {
     match invocation {
         Invocation::Help => console::line(cli::HELP),
-        Invocation::Version => console::line(concat!("task-runner ", env!("CARGO_PKG_VERSION"))),
+        Invocation::Version => console::line(concat!("anthill-tasks ", env!("CARGO_PKG_VERSION"))),
         Invocation::Run(options) => return run(&options),
     }
     Ok(ExitCode::SUCCESS)

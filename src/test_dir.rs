@@ -12,7 +12,7 @@ pub struct TestDir(PathBuf);
 impl TestDir {
     pub fn new() -> Self {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("task-runner-unit-{}-{id}", process::id()));
+        let path = std::env::temp_dir().join(format!("anthill-tasks-unit-{}-{id}", process::id()));
         fs::create_dir_all(&path).unwrap();
         Self(path)
     }

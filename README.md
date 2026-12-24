@@ -1,4 +1,4 @@
-# task-runner
+# anthill-tasks
 
 Değişmeyen işi atlar, kalanı paralel yürütür (küçük make). Görevler bir TOML dosyasında durur. Her görevin girdileri, çıktıları, bağımlılıkları ve komutları vardır.
 
@@ -32,7 +32,7 @@ commands = ["cat build/header.html build/body.html > build/index.html", "wc -l b
 
 ```console
 $ cd example
-$ task-runner
+$ anthill-tasks
 run   header: no successful run recorded
 run   body: no successful run recorded
 done  body
@@ -43,7 +43,7 @@ done  site
 3 ran, 0 skipped
 
 $ echo "Üçüncü sayfa" > pages/3.txt
-$ task-runner --dry-run
+$ anthill-tasks --dry-run
 run    body    input added: pages/3.txt
 skip   header  up to date
 run    site    dependency changed: body
@@ -53,8 +53,8 @@ run    site    dependency changed: body
 
 | Kullanım | Anlamı |
 | --- | --- |
-| `task-runner` | Bütün görevler |
-| `task-runner site` | Yalnızca `site` ve bağımlı oldukları |
+| `anthill-tasks` | Bütün görevler |
+| `anthill-tasks site` | Yalnızca `site` ve bağımlı oldukları |
 | `-n`, `--dry-run` | Hiçbir şey çalıştırmadan ve yazmadan açıklar |
 | `-j N`, `--jobs N` | Aynı anda en çok N görev (varsayılan: işlemci sayısı) |
 | `-f YOL`, `--file YOL` | Görev dosyası (varsayılan: `tasks.toml`) |
@@ -87,7 +87,7 @@ Yollar görev dosyasının bulunduğu dizine göredir ve dışına çıkamaz. Ko
 3. Fark varsa veya bir çıktı eksikse görevin eski kaydı **önce silinir**, sonra komutlar çalışır. Yeni kayıt ancak bütün komutlar başarılı olup çıktılar oluşunca yazılır. Bu yüzden başarısız olan, süresi dolan veya yarıda kesilen görev güncel sayılmaz.
 4. Bir görev başarısız olunca yenisi başlatılmaz. O sırada çalışanlar bitirilir ve başarılı olanlar kaydedilir.
 
-Kayıtlar görev dosyasının yanındaki `.task-runner/state.toml` içindedir. Bu dizini `.gitignore` dosyanıza ekleyebilirsiniz. Silerseniz her görev bir kez yeniden çalışır.
+Kayıtlar görev dosyasının yanındaki `.anthill-tasks/state.toml` içindedir. Bu dizini `.gitignore` dosyanıza ekleyebilirsiniz. Silerseniz her görev bir kez yeniden çalışır.
 
 **Bağımlılıklar.** Bir bağımlılığın girdisi veya komutu değişirse ona bağlı görevler de çalışır. Bağımlılık yalnızca silinen çıktısını yeniden üretir ve sonuç aynı çıkarsa bağlı görevler atlanır. Sonuç önceden bilinemediği için `--dry-run` bu durumda `maybe` yazar.
 

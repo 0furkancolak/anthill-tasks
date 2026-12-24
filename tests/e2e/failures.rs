@@ -184,7 +184,7 @@ fn a_second_run_in_the_same_project_is_refused() {
     let project = TestProject::new("[tasks.a]\ncommands = ['echo x > started; sleep 300']");
     let first = project.command(&[]).spawn().unwrap();
     project.wait_for("started");
-    project.run(&[]).assert_code(2).assert_stderr("another task-runner is already running");
+    project.run(&[]).assert_code(2).assert_stderr("another anthill-tasks is already running");
     send_signal(&first, "-TERM");
     finish(first).assert_code(SIGTERM_EXIT_CODE);
 }
@@ -192,7 +192,7 @@ fn a_second_run_in_the_same_project_is_refused() {
 #[test]
 fn damaged_records_only_cause_a_new_run() {
     let project = TestProject::new("[tasks.a]\ncommands = ['true']");
-    project.write(".task-runner/state.toml", "damaged [");
+    project.write(".anthill-tasks/state.toml", "damaged [");
     project.run(&[]).assert_code(0).assert_stderr("ignoring unreadable records").assert_stdout("1 ran");
     project.run(&[]).assert_stdout("1 skipped");
 }

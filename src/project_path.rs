@@ -21,7 +21,7 @@ pub fn normalize(path: &str) -> Result<String, Error> {
     match parts.first() {
         None => Err(Error::new(format!("path '{path}' does not name a file or directory"))),
         Some(first) if first == STATE_DIR => {
-            Err(Error::new(format!("path '{path}' is reserved for task-runner")))
+            Err(Error::new(format!("path '{path}' is reserved for anthill-tasks")))
         }
         Some(_) => Ok(parts.join("/")),
     }

@@ -1,5 +1,5 @@
 //! Terminal output. Write errors are ignored on purpose: a closed pipe such as
-//! `task-runner | head` must not abort tasks half way, as `println!` would.
+//! `anthill-tasks | head` must not abort tasks half way, as `println!` would.
 
 use std::io::{self, Write};
 
