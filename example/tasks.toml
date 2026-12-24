@@ -1,0 +1,16 @@
+[tasks.header]
+inputs = ["title.txt"]
+outputs = ["build/header.html"]
+commands = ["mkdir -p build", "sed 's|.*|<h1>&</h1>|' title.txt > build/header.html"]
+
+[tasks.body]
+inputs = ["pages/**/*.txt"]
+outputs = ["build/body.html"]
+commands = ["mkdir -p build", "cat pages/*.txt | sed 's|.*|<p>&</p>|' > build/body.html"]
+timeout_secs = 30
+
+[tasks.site]
+inputs = ["build/header.html", "build/body.html"]
+outputs = ["build/index.html"]
+deps = ["header", "body"]
+commands = ["cat build/header.html build/body.html > build/index.html", "wc -l build/index.html"]
