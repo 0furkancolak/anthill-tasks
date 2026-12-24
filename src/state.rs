@@ -17,6 +17,8 @@ mod tests;
 pub const STATE_DIR: &str = ".anthill-tasks";
 const STATE_FILE: &str = "state.toml";
 const TEMPORARY_FILE: &str = "state.toml.new";
+const IGNORE_FILE: &str = ".gitignore";
+const IGNORE_EVERYTHING: &str = "*\n";
 const LOCK_FILE: &str = "lock";
 const FORMAT_VERSION: u32 = 1;
 
@@ -46,6 +48,7 @@ impl StateLock {
     pub fn acquire(root: &Path) -> Result<Self, Error> {
         let directory = root.join(STATE_DIR);
         fs::create_dir_all(&directory).map_err(|cause| Error::io("create", &directory, &cause))?;
+        hide_from_git(&directory)?;
         let path = directory.join(LOCK_FILE);
         let file = File::create(&path).map_err(|cause| Error::io("create", &path, &cause))?;
         match file.try_lock() {
@@ -55,6 +58,15 @@ impl StateLock {
             }
             Err(TryLockError::Error(cause)) => Err(Error::io("lock", &path, &cause)),
         }
+    }
+}
+
+/// Also keeps file watchers that respect `.gitignore` from reacting to every run.
+fn hide_from_git(directory: &Path) -> Result<(), Error> {
+    let path = directory.join(IGNORE_FILE);
+    match File::create_new(&path).and_then(|mut file| file.write_all(IGNORE_EVERYTHING.as_bytes())) {
+        Err(cause) if cause.kind() != ErrorKind::AlreadyExists => Err(Error::io("write", &path, &cause)),
+        _ => Ok(()),
     }
 }
 

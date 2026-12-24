@@ -38,3 +38,15 @@ fn only_one_run_can_hold_the_lock() {
     drop(lock);
     assert!(StateLock::acquire(dir.path()).is_ok());
 }
+
+#[test]
+fn the_state_directory_hides_itself_from_git_and_file_watchers() {
+    let dir = TestDir::new();
+    let ignore_file = dir.path().join(STATE_DIR).join(".gitignore");
+    drop(StateLock::acquire(dir.path()).unwrap());
+    assert_eq!(fs::read_to_string(&ignore_file).unwrap(), "*\n");
+
+    fs::write(&ignore_file, "edited by the user\n").unwrap();
+    drop(StateLock::acquire(dir.path()).unwrap());
+    assert_eq!(fs::read_to_string(&ignore_file).unwrap(), "edited by the user\n");
+}
