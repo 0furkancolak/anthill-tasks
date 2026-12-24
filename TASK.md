@@ -1,4 +1,4 @@
-# task-runner
+# anthill-tasks
 
 Değişmeyen işi atlar, kalanı paralel yürütür (küçük make).
 
