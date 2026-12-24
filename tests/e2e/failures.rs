@@ -91,11 +91,35 @@ fn a_failure_erases_the_older_success() {
 fn missing_inputs_and_outputs_are_failures() {
     let project = TestProject::new("[tasks.a]\ninputs = ['in']\noutputs = ['out']\ncommands = ['true']");
     project.run(&[]).assert_code(1).assert_stderr("task 'a': input 'in' does not exist");
-    project.run(&["-n"]).assert_code(2).assert_stderr("task 'a': input 'in' does not exist");
+    project.run(&["-n"]).assert_code(1).assert_stdout("error  a  input 'in' does not exist");
     project.write("in", "");
     let created_nothing = "task 'a': commands succeeded but did not create: out";
     project.run(&[]).assert_code(1).assert_stderr(created_nothing);
     project.run(&[]).assert_code(1).assert_stderr(created_nothing);
+}
+
+#[test]
+fn a_dry_run_explains_every_task_even_when_one_would_fail() {
+    let project = TestProject::new(
+        r#"
+        [tasks.a]
+        inputs = ["nope"]
+        commands = ["true"]
+        [tasks.b]
+        commands = ["true"]
+        [tasks.c]
+        deps = ["a", "b"]
+        commands = ["true"]
+        [tasks.d]
+        deps = ["c"]
+        "#,
+    );
+    let dry = project.run(&["-n"]).assert_code(1);
+    let dry = dry.assert_stdout("error  a  input 'nope' does not exist\n");
+    let dry = dry.assert_stdout("run    b  no successful run recorded\n");
+    dry.assert_stdout("block  c  cannot run without: a\n").assert_stdout("block  d  cannot run without: c\n");
+    project.run(&["-j2"]).assert_code(1).assert_stderr("task 'a': input 'nope' does not exist");
+    project.run(&["-n", "b"]).assert_code(0);
 }
 
 #[test]

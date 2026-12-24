@@ -75,8 +75,8 @@ Yollar görev dosyasının bulunduğu dizine göredir ve dışına çıkamaz. Ko
 
 | Kod | Anlamı |
 | --- | --- |
-| 0 | Her şey güncel |
-| 1 | Bir görev başarısız oldu |
+| 0 | Her şey güncel veya `--dry-run` engel görmedi |
+| 1 | Bir görev başarısız oldu veya `--dry-run` başarısız olacağını gördü |
 | 2 | Hatalı kullanım, bozuk görev dosyası veya kayıt dosyası hatası |
 | 129, 130, 131, 143 | SIGHUP, SIGINT (Ctrl+C), SIGQUIT veya SIGTERM ile durduruldu |
 
@@ -89,7 +89,7 @@ Yollar görev dosyasının bulunduğu dizine göredir ve dışına çıkamaz. Ko
 
 Kayıtlar görev dosyasının yanındaki `.anthill-tasks/state.toml` içindedir. Bu dizini `.gitignore` dosyanıza ekleyebilirsiniz. Silerseniz her görev bir kez yeniden çalışır.
 
-**Bağımlılıklar.** Bir bağımlılığın girdisi veya komutu değişirse ona bağlı görevler de çalışır. Bağımlılık yalnızca silinen çıktısını yeniden üretir ve sonuç aynı çıkarsa bağlı görevler atlanır. Sonuç önceden bilinemediği için `--dry-run` bu durumda `maybe` yazar.
+**Bağımlılıklar.** Bir bağımlılığın girdisi veya komutu değişirse ona bağlı görevler de çalışır. Bağımlılık yalnızca silinen çıktısını yeniden üretir ve sonuç aynı çıkarsa bağlı görevler atlanır. Sonuç önceden bilinemediği için `--dry-run` bu durumda `maybe` yazar. Girdisi bulunamayan görev `error`, ona bağlı olduğu için sırası gelmeyecek görev `block` satırıyla gösterilir.
 
 **Süreçler.** Her komut kendi süreç grubunda çalışır. Süre dolunca veya Ctrl+C gelince gruba SIGTERM, 2 saniye sonra hâlâ yaşayan varsa SIGKILL gönderilir. Komut normal bittiğinde arkada bıraktığı süreçler de kapatılır, yani görevle kalıcı bir sunucu başlatılamaz.
 

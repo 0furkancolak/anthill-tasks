@@ -21,6 +21,7 @@ use std::process::ExitCode;
 use cli::{Invocation, Mode, RunOptions};
 use config::Project;
 use error::Error;
+use plan::Prognosis;
 use scheduler::Summary;
 
 const EXIT_TASK_FAILED: u8 = 1;
@@ -50,8 +51,15 @@ fn run(options: &RunOptions) -> Result<ExitCode, Error> {
     let project = Project::load(&options.file)?;
     let selected = graph::execution_order(&project.tasks, &options.targets)?;
     match options.mode {
-        Mode::DryRun => plan::explain(&project, &selected).map(|()| ExitCode::SUCCESS),
+        Mode::DryRun => plan::explain(&project, &selected).map(prognosis_code),
         Mode::Execute => scheduler::run(&project, &selected, options.jobs).map(|summary| exit_code(&summary)),
+    }
+}
+
+fn prognosis_code(prognosis: Prognosis) -> ExitCode {
+    match prognosis {
+        Prognosis::CanSucceed => ExitCode::SUCCESS,
+        Prognosis::WouldFail => ExitCode::from(EXIT_TASK_FAILED),
     }
 }
 

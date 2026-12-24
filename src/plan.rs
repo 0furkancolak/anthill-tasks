@@ -9,28 +9,57 @@ use crate::files;
 use crate::snapshot::{Results, Snapshot, TaskResult};
 use crate::state::State;
 
-pub fn explain(project: &Project, selected: &[&str]) -> Result<(), Error> {
+/// What a dry run predicts for one task.
+enum Forecast {
+    Decided(Decision),
+    /// The real run would report this error instead of running the task.
+    Failing(Error),
+    /// The real run would never reach the task because these dependencies cannot succeed.
+    Blocked(Vec<String>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Prognosis {
+    CanSucceed,
+    WouldFail,
+}
+
+pub fn explain(project: &Project, selected: &[&str]) -> Result<Prognosis, Error> {
     let state = State::load(&project.root)?;
     let mut plan = Plan { project, state, results: Results::new(), pending_outputs: Vec::new() };
     let width = selected.iter().map(|name| name.len()).max().unwrap_or(0);
+    let mut prognosis = Prognosis::CanSucceed;
     for name in selected {
         let Some(task) = project.tasks.get(*name) else { continue };
-        let decision = plan.visit(name, task).map_err(|error| error.in_task(name))?;
-        console::line(&describe(name, &decision, width));
+        let forecast = plan.forecast(name, task);
+        if matches!(forecast, Forecast::Failing(_)) {
+            prognosis = Prognosis::WouldFail;
+        }
+        console::line(&describe(name, &forecast, width));
     }
-    Ok(())
+    Ok(prognosis)
 }
 
 struct Plan<'a> {
     project: &'a Project,
     state: State,
+    /// Has no entry for tasks that would fail or never be reached.
     results: Results,
     /// Outputs of the tasks that would run, whose contents are therefore unknown.
     pending_outputs: Vec<String>,
 }
 
 impl Plan<'_> {
-    fn visit(&mut self, name: &str, task: &Task) -> Result<Decision, Error> {
+    fn forecast(&mut self, name: &str, task: &Task) -> Forecast {
+        let cannot_succeed = |dependency: &&String| !self.results.contains_key(*dependency);
+        let blockers: Vec<String> = task.dependencies.iter().filter(cannot_succeed).cloned().collect();
+        if !blockers.is_empty() {
+            return Forecast::Blocked(blockers);
+        }
+        self.decide(name, task).map_or_else(Forecast::Failing, Forecast::Decided)
+    }
+
+    fn decide(&mut self, name: &str, task: &Task) -> Result<Decision, Error> {
         let root = &self.project.root;
         let current = Snapshot::take(self.project, task, &self.results, &self.pending_outputs)?;
         let missing = execute::missing_outputs(root, task)?;
@@ -48,13 +77,15 @@ impl Plan<'_> {
     }
 }
 
-fn describe(name: &str, decision: &Decision, width: usize) -> String {
-    let (verdict, explanation) = match decision {
-        Decision::Skip => ("skip", "up to date".to_owned()),
-        Decision::Run(reasons) => ("run", decision::describe(reasons)),
-        Decision::Undecided(names) => {
+fn describe(name: &str, forecast: &Forecast, width: usize) -> String {
+    let (verdict, explanation) = match forecast {
+        Forecast::Decided(Decision::Skip) => ("skip", "up to date".to_owned()),
+        Forecast::Decided(Decision::Run(reasons)) => ("run", decision::describe(reasons)),
+        Forecast::Decided(Decision::Undecided(names)) => {
             ("maybe", format!("depends on the new outputs of: {}", names.join(", ")))
         }
+        Forecast::Failing(error) => ("error", error.to_string()),
+        Forecast::Blocked(names) => ("block", format!("cannot run without: {}", names.join(", "))),
     };
     format!("{verdict:<5}  {name:<width$}  {explanation}")
 }
