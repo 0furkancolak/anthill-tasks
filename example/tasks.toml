@@ -1,16 +1,32 @@
 [tasks.header]
+description = "Wraps the title in a heading"
 inputs = ["title.txt"]
 outputs = ["build/header.html"]
 commands = ["mkdir -p build", "sed 's|.*|<h1>&</h1>|' title.txt > build/header.html"]
 
 [tasks.body]
+description = "Turns every page into a paragraph"
 inputs = ["pages/**/*.txt"]
 outputs = ["build/body.html"]
 commands = ["mkdir -p build", "cat pages/*.txt | sed 's|.*|<p>&</p>|' > build/body.html"]
 timeout_secs = 30
 
+[tasks.footer]
+description = "Writes the author, taken from SITE_AUTHOR"
+outputs = ["build/footer.html"]
+env = ["SITE_AUTHOR"]
+commands = ["mkdir -p build", "echo \"<footer>${SITE_AUTHOR:-anonymous}</footer>\" > build/footer.html"]
+
 [tasks.site]
-inputs = ["build/header.html", "build/body.html"]
+description = "Joins the parts into one page"
+inputs = ["build/header.html", "build/body.html", "build/footer.html"]
 outputs = ["build/index.html"]
-deps = ["header", "body"]
-commands = ["cat build/header.html build/body.html > build/index.html", "wc -l build/index.html"]
+deps = ["header", "body", "footer"]
+commands = ["cat build/header.html build/body.html build/footer.html > build/index.html"]
+
+[tasks.check]
+description = "Counts the lines of the page, every time"
+inputs = ["build/index.html"]
+deps = ["site"]
+always = true
+commands = ["wc -l build/index.html"]
