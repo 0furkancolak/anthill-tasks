@@ -1,10 +1,10 @@
 //! `--dry-run`: explains every decision without running or writing anything.
 
 use crate::config::Task;
-use crate::console;
 use crate::decision::{self, Decision};
 use crate::error::Error;
 use crate::graph;
+use crate::report::Event;
 use crate::snapshot::{Results, TaskResult};
 use crate::state::State;
 use crate::workspace::Workspace;
@@ -35,7 +35,8 @@ pub fn explain(workspace: &Workspace<'_>, selected: &[&str]) -> Result<Prognosis
         if matches!(forecast, Forecast::Failing(_)) {
             prognosis = Prognosis::WouldFail;
         }
-        console::line(&describe(name, &forecast, width));
+        let (verdict, explanation) = describe(&forecast);
+        workspace.reporter.emit(&Event::TaskPlanned { task: name, verdict, explanation, width });
     }
     Ok(prognosis)
 }
@@ -80,8 +81,8 @@ impl Plan<'_> {
     }
 }
 
-fn describe(name: &str, forecast: &Forecast, width: usize) -> String {
-    let (verdict, explanation) = match forecast {
+fn describe(forecast: &Forecast) -> (&'static str, String) {
+    match forecast {
         Forecast::Decided(Decision::Skip) => ("skip", "up to date".to_owned()),
         Forecast::Decided(Decision::Run(reasons)) => ("run", decision::describe(reasons)),
         Forecast::Decided(Decision::Undecided(names)) => {
@@ -89,6 +90,5 @@ fn describe(name: &str, forecast: &Forecast, width: usize) -> String {
         }
         Forecast::Failing(error) => ("error", error.to_string()),
         Forecast::Blocked(names) => ("block", format!("cannot run without: {}", names.join(", "))),
-    };
-    format!("{verdict:<5}  {name:<width$}  {explanation}")
+    }
 }

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::config::{Project, Task};
 use crate::decision::Reason;
@@ -9,11 +10,13 @@ use crate::error::Error;
 use crate::files;
 use crate::hashing::Hasher;
 use crate::producers;
+use crate::report::Reporter;
 use crate::snapshot::{Results, Snapshot};
 
 pub struct Workspace<'a> {
     pub project: &'a Project,
     pub hasher: Hasher,
+    pub reporter: Arc<Reporter>,
     /// Tasks that run even when they are up to date.
     pub forced: BTreeSet<&'a str>,
 }
@@ -34,7 +37,7 @@ impl Workspace<'_> {
     ) -> Result<Snapshot, Error> {
         let snapshot = Snapshot::take(self, task, results, pending_outputs);
         let input_files = snapshot.iter().flat_map(|snapshot| snapshot.inputs.keys());
-        producers::warn_about_undeclared(&self.project.tasks, name, task, input_files);
+        producers::warn_about_undeclared(&self.project.tasks, name, task, input_files, &self.reporter);
         snapshot
     }
 

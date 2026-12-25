@@ -6,11 +6,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use crate::config::Task;
-use crate::console;
 use crate::decision::{self, Decision};
 use crate::error::Error;
 use crate::interrupt::Interrupt;
-use crate::process::{self, CommandEnd, StopConditions};
+use crate::process::{CommandEnd, Shell, StopConditions};
+use crate::report::Event;
 use crate::snapshot::{Results, TaskResult};
 use crate::state::State;
 use crate::workspace::Workspace;
@@ -18,7 +18,7 @@ use crate::workspace::Workspace;
 pub struct Context<'a> {
     pub workspace: Workspace<'a>,
     pub state: Mutex<State>,
-    pub interrupt: Interrupt,
+    pub interrupt: &'a Interrupt,
 }
 
 pub enum Outcome {
@@ -81,7 +81,11 @@ pub fn bring_up_to_date(
         return Ok(Outcome::Skipped(TaskResult { fingerprint, outputs }));
     };
     context.state().forget(name)?;
-    console::line(&format!("run   {name}: {}", decision::describe(&reasons)));
+    workspace.reporter.emit(&Event::TaskStarted {
+        task: name,
+        reasons: reasons.iter().map(ToString::to_string).collect(),
+        summary: decision::describe(&reasons),
+    });
     run_commands(context, name, task)?;
     let missing = workspace.missing_outputs(task)?;
     if !missing.is_empty() {
@@ -97,10 +101,17 @@ fn run_commands(context: &Context<'_>, name: &str, task: &Task) -> Result<(), Fa
     let timeout = task.timeout();
     let stop = StopConditions {
         deadline: timeout.map(|timeout| Instant::now() + timeout),
-        interrupt: &context.interrupt,
+        interrupt: context.interrupt,
+    };
+    let shell = Shell {
+        directory: context.workspace.root(),
+        task: name,
+        reporter: &context.workspace.reporter,
+        stop,
     };
     for (index, command) in task.commands.iter().enumerate() {
-        let end = process::run_shell(command, context.workspace.root(), name, &stop)
+        let end = shell
+            .run(command)
             .map_err(|cause| Error::new(format!("cannot run command {}: {cause}", index + 1)))?;
         match end {
             CommandEnd::Exited(status) if status.success() => {}

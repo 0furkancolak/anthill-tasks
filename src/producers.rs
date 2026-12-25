@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
 use crate::config::{Task, Tasks};
-use crate::{console, files, graph};
+use crate::report::Reporter;
+use crate::{files, graph};
 
 /// `input_files` are the existing files that the input patterns match.
 pub fn warn_about_undeclared<'a>(
@@ -13,6 +14,7 @@ pub fn warn_about_undeclared<'a>(
     name: &str,
     task: &Task,
     input_files: impl Iterator<Item = &'a String>,
+    reporter: &Reporter,
 ) {
     let owners = undeclared_outputs(tasks, name);
     let mut producers = BTreeSet::new();
@@ -23,9 +25,7 @@ pub fn warn_about_undeclared<'a>(
     }
     producers.extend(input_files.filter_map(|file| producer_of(&owners, file)));
     for producer in producers {
-        console::warning(&format!(
-            "task '{name}' reads outputs of '{producer}' but does not list it in deps"
-        ));
+        reporter.warn(format!("task '{name}' reads outputs of '{producer}' but does not list it in deps"));
     }
 }
 

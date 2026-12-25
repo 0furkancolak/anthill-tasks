@@ -7,13 +7,13 @@ use std::thread::{self, Scope};
 use std::time::{Duration, Instant};
 
 use crate::cli::{OnFailure, RunOptions};
-use crate::console;
 use crate::error::Error;
 use crate::execute::{self, Context, Failure, Outcome};
 use crate::interrupt::Interrupt;
+use crate::report::Event;
 use crate::snapshot::Results;
 use crate::state::{State, StateLock};
-use crate::summary::{self, Summary};
+use crate::summary::{Summary, TaskTime};
 use crate::workspace::Workspace;
 
 struct Finished<'a> {
@@ -29,41 +29,50 @@ struct Scheduler<'c, 'a> {
     waiting: Vec<&'a str>,
     running: usize,
     results: Results,
+    times: Vec<TaskTime<'a>>,
+    interrupted: Vec<&'a str>,
     summary: Summary<'a>,
 }
 
+/// Holding the lock is required because the run changes the records.
 pub fn run<'a>(
     workspace: Workspace<'a>,
     selected: &[&'a str],
     options: &RunOptions,
+    interrupt: &'a Interrupt,
+    _lock: &StateLock,
 ) -> Result<Summary<'a>, Error> {
     let started = Instant::now();
-    let _lock = StateLock::acquire(workspace.root())?;
     let state = State::load(workspace.root())?;
-    let interrupt = Interrupt::listen()
-        .map_err(|cause| Error::new(format!("cannot listen for interrupt signals: {cause}")))?;
     let tasks = &workspace.project.tasks;
     let context = Context { workspace, state: Mutex::new(state), interrupt };
+    let reporter = &context.workspace.reporter;
     let scheduler = Scheduler {
         context: &context,
         on_failure: options.on_failure,
         waiting: selected.to_vec(),
         running: 0,
         results: Results::new(),
+        times: Vec::new(),
+        interrupted: Vec::new(),
         summary: Summary::default(),
     };
-    let mut summary = scheduler.run_all(options.jobs);
+    let scheduler = scheduler.run_all(options.jobs);
     // The tasks are done and recorded, so a lost cache is no reason to report a failure.
     if let Err(error) = context.workspace.hasher.save() {
-        console::warning(&error.to_string());
+        reporter.warn(error.to_string());
     }
-    summary.interrupted_by = context.interrupt.received().filter(|_| !summary.not_finished.is_empty());
-    summary.total_time = started.elapsed();
-    Ok(summary.print(tasks))
+    let mut summary = scheduler.summary;
+    summary.add_unfinished(&[scheduler.interrupted, scheduler.waiting].concat(), tasks);
+    summary.add_times(scheduler.times, selected, tasks);
+    summary.interrupted_by = interrupt.received().filter(|_| !summary.not_finished.is_empty());
+    summary.seconds = started.elapsed().as_secs_f64();
+    reporter.emit(&Event::RunFinished { summary: &summary, detail: options.detail });
+    Ok(summary)
 }
 
 impl<'c, 'a> Scheduler<'c, 'a> {
-    fn run_all(mut self, jobs: NonZeroUsize) -> Summary<'a> {
+    fn run_all(mut self, jobs: NonZeroUsize) -> Self {
         let (sender, receiver) = mpsc::channel();
         thread::scope(|scope| {
             self.start_ready(scope, jobs, &sender);
@@ -72,8 +81,7 @@ impl<'c, 'a> Scheduler<'c, 'a> {
                 self.start_ready(scope, jobs, &sender);
             }
         });
-        self.summary.not_finished.append(&mut self.waiting);
-        self.summary
+        self
     }
 
     fn start_ready<'scope>(
@@ -113,25 +121,27 @@ impl<'c, 'a> Scheduler<'c, 'a> {
     fn finish_one(&mut self, receiver: &Receiver<Finished<'a>>) {
         let Ok(Finished { name, time, outcome }) = receiver.recv() else { return };
         self.running -= 1;
+        let reporter = &self.context.workspace.reporter;
+        let seconds = time.as_secs_f64();
         match outcome {
             Ok(Outcome::Ran(result)) => {
                 self.summary.ran += 1;
                 self.results.insert(name.to_owned(), result);
-                self.summary.times.push((name, time));
-                console::line(&format!("done  {name} ({})", summary::seconds(time)));
+                self.times.push(TaskTime { task: name, seconds });
+                reporter.emit(&Event::TaskFinished { task: name, seconds });
             }
             Ok(Outcome::Skipped(result)) => {
                 self.summary.skipped += 1;
                 self.results.insert(name.to_owned(), result);
-                console::line(&format!("skip  {name}: up to date"));
+                reporter.emit(&Event::TaskSkipped { task: name, reason: "up to date" });
             }
             Err(failure) => {
-                self.summary.times.push((name, time));
+                self.times.push(TaskTime { task: name, seconds });
                 match failure {
-                    Failure::Interrupted => self.summary.not_finished.push(name),
+                    Failure::Interrupted => self.interrupted.push(name),
                     _ => self.summary.failed.push(name),
                 }
-                console::error(&format!("task '{name}': {failure}"));
+                reporter.emit(&Event::TaskFailed { task: name, error: failure.to_string(), seconds });
             }
         }
     }

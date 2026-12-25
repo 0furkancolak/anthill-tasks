@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use std::thread;
 
 use crate::error::Error;
+use crate::report::Format;
+use crate::summary::Detail;
 
 #[cfg(test)]
 mod tests;
@@ -23,6 +25,8 @@ Options:
   -l, --list         Show the tasks with their descriptions and dependencies
       --force        Run the named tasks (all if none is named) even if unchanged
       --no-cache     Read every file again instead of trusting size and times
+      --timings      Show every task duration and the slowest chain of tasks
+      --json         Print one JSON object per event instead of text
   -h, --help         Show this help
   -V, --version      Show the version
 
@@ -47,6 +51,8 @@ pub struct RunOptions {
     pub force: bool,
     pub on_failure: OnFailure,
     pub hash_cache: HashCache,
+    pub format: Format,
+    pub detail: Detail,
     pub targets: Vec<String>,
 }
 
@@ -88,6 +94,8 @@ pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Invocation, Er
                 "-l" | "--list" => options.mode = Mode::List,
                 "-k" | "--keep-going" => options.on_failure = OnFailure::KeepGoing,
                 "--no-cache" => options.hash_cache = HashCache::Disabled,
+                "--json" => options.format = Format::Json,
+                "--timings" => options.detail = Detail::Timings,
                 "--force" => options.force = true,
                 other if other.starts_with('-') => return Err(usage(&format!("unknown option '{other}'"))),
                 _ => options.targets.push(argument),
@@ -105,6 +113,8 @@ fn default_options() -> RunOptions {
         force: false,
         on_failure: OnFailure::Stop,
         hash_cache: HashCache::Enabled,
+        format: Format::Text,
+        detail: Detail::Brief,
         targets: Vec::new(),
     }
 }

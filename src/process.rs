@@ -4,6 +4,7 @@ use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -11,8 +12,8 @@ use std::time::{Duration, Instant};
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
 
-use crate::console;
 use crate::interrupt::Interrupt;
+use crate::report::{Event, Reporter};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 /// Time between the polite SIGTERM and SIGKILL.
@@ -42,24 +43,40 @@ impl StopConditions<'_> {
     }
 }
 
-pub fn run_shell(
-    command: &str,
-    directory: &Path,
-    task: &str,
-    stop: &StopConditions<'_>,
-) -> io::Result<CommandEnd> {
-    if let Some(end) = stop.check() {
-        return Ok(end);
+/// How the commands of one task are run.
+pub struct Shell<'a> {
+    pub directory: &'a Path,
+    pub task: &'a str,
+    pub reporter: &'a Arc<Reporter>,
+    pub stop: StopConditions<'a>,
+}
+
+impl Shell<'_> {
+    pub fn run(&self, command: &str) -> io::Result<CommandEnd> {
+        if let Some(end) = self.stop.check() {
+            return Ok(end);
+        }
+        let (output, output_writer) = io::pipe()?;
+        let mut group = ProcessGroup::spawn(command, self.directory, output_writer)?;
+        let output_closed = self.forward_output(output);
+        let end = group.wait(&self.stop);
+        // Kills background processes, which would otherwise keep the output open.
+        drop(group);
+        // Nothing is ever sent: this returns once the reader has dropped its sender.
+        let _ = output_closed.recv_timeout(OUTPUT_GRACE);
+        end
     }
-    let (output, output_writer) = io::pipe()?;
-    let mut group = ProcessGroup::spawn(command, directory, output_writer)?;
-    let output_closed = forward_output(output, task);
-    let end = group.wait(stop);
-    // Kills background processes, which would otherwise keep the output open.
-    drop(group);
-    // Nothing is ever sent: this returns once the reader has dropped its sender.
-    let _ = output_closed.recv_timeout(OUTPUT_GRACE);
-    end
+
+    /// Copies the output in the background. The returned channel closes when all of it was copied.
+    fn forward_output(&self, output: PipeReader) -> Receiver<()> {
+        let (open, closed) = mpsc::channel();
+        let (task, reporter) = (self.task.to_owned(), Arc::clone(self.reporter));
+        thread::spawn(move || {
+            copy_lines(BufReader::new(output), &task, &reporter);
+            drop(open);
+        });
+        closed
+    }
 }
 
 /// A shell and all processes started by it. Dropping it kills whatever is left.
@@ -124,24 +141,16 @@ impl Drop for ProcessGroup {
     }
 }
 
-/// Copies the output in the background. The returned channel closes when all of it was copied.
-fn forward_output(output: PipeReader, task: &str) -> Receiver<()> {
-    let (open, closed) = mpsc::channel();
-    let task = task.to_owned();
-    thread::spawn(move || {
-        copy_lines(BufReader::new(output), &task);
-        drop(open);
-    });
-    closed
-}
-
-fn copy_lines(mut source: impl BufRead, task: &str) {
+fn copy_lines(mut source: impl BufRead, task: &str, reporter: &Reporter) {
     let mut line = Vec::new();
     loop {
         line.clear();
         match source.by_ref().take(MAX_LINE_BYTES).read_until(b'\n', &mut line) {
             Ok(0) | Err(_) => return,
-            Ok(_) => console::task_output(task, line.strip_suffix(b"\n").unwrap_or(&line)),
+            Ok(_) => {
+                let line = line.strip_suffix(b"\n").unwrap_or(&line);
+                reporter.emit(&Event::Output { task, line });
+            }
         }
     }
 }

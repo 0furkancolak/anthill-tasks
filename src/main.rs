@@ -13,6 +13,7 @@ mod plan;
 mod process;
 mod producers;
 mod project_path;
+mod report;
 mod scheduler;
 mod snapshot;
 mod state;
@@ -24,12 +25,16 @@ mod workspace;
 
 use std::collections::BTreeSet;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use cli::{HashCache, Invocation, Mode, RunOptions};
 use config::Project;
 use error::Error;
 use hashing::Hasher;
+use interrupt::Interrupt;
 use plan::Prognosis;
+use report::Reporter;
+use state::StateLock;
 use summary::Summary;
 use workspace::Workspace;
 
@@ -63,14 +68,24 @@ fn run(options: &RunOptions) -> Result<ExitCode, Error> {
         HashCache::Enabled => Hasher::with_cache(&project.root),
         HashCache::Disabled => Hasher::without_cache(&project.root),
     };
-    let workspace = Workspace { project: &project, hasher, forced: forced_tasks(options, &selected) };
+    let workspace = Workspace {
+        project: &project,
+        hasher,
+        reporter: Arc::new(Reporter::new(options.format)),
+        forced: forced_tasks(options, &selected),
+    };
     match options.mode {
         Mode::List => {
-            listing::show(&project.tasks, &options.targets);
+            listing::show(&project.tasks, &options.targets, &workspace.reporter);
             Ok(ExitCode::SUCCESS)
         }
         Mode::DryRun => plan::explain(&workspace, &selected).map(prognosis_code),
-        Mode::Execute => scheduler::run(workspace, &selected, options).map(|summary| exit_code(&summary)),
+        Mode::Execute => {
+            let lock = StateLock::acquire(&project.root)?;
+            let interrupt = Interrupt::listen()?;
+            let summary = scheduler::run(workspace, &selected, options, &interrupt, &lock)?;
+            Ok(exit_code(&summary))
+        }
     }
 }
 
