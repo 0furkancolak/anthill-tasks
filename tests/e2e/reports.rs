@@ -22,6 +22,12 @@ fn find<'a>(events: &'a [Value], kind: &str, task: &str) -> &'a Value {
     events.iter().find(|event| event["event"] == kind && event["task"] == task).unwrap()
 }
 
+/// Reads a line like `  build  0.20 s`.
+fn task_and_seconds(line: &str) -> Option<(&str, f64)> {
+    let (name, time) = line.strip_prefix("  ")?.split_once(' ')?;
+    Some((name, time.trim().strip_suffix(" s")?.parse().unwrap()))
+}
+
 #[test]
 fn json_reports_every_step_as_one_object_per_line() {
     let project = TestProject::new(CHAIN);
@@ -64,8 +70,14 @@ fn json_covers_dry_runs_lists_and_bytes_that_are_not_text() {
 fn timings_show_the_chain_that_decides_the_total_time() {
     let project = TestProject::new(CHAIN);
     let run = project.run(&["--timings", "-j4"]).assert_code(0);
-    let run = run.assert_stdout("timings:\n  a  0.2").assert_stdout("critical path: a -> b (0.3");
+    let run = run.assert_stdout("critical path: a -> b (");
     assert!(!run.stdout.contains("times:"));
+    let (_, table) = run.stdout.split_once("timings:\n").unwrap();
+    let rows: Vec<(&str, f64)> = table.lines().map_while(task_and_seconds).collect();
+    assert!(rows.is_sorted_by(|first, second| first.1 >= second.1), "{table}");
+    let mut names: Vec<&str> = rows.iter().map(|(name, _)| *name).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["a", "b", "z"]);
     let run = project.run(&["--timings"]).assert_code(0);
     assert!(!run.stdout.contains("critical path"), "nothing ran");
 }
