@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="An anthill cut open, with branching tunnels">
+  <defs>
+    <clipPath id="hill">
+      <path d="M150 470 C262 440 292 330 350 196 C376 134 420 128 456 128 H568 C604 128 648 134 674 196 C732 330 762 440 874 470 V560 H150 Z"/>
+      <rect x="40" y="456" width="944" height="488" rx="120"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#hill)">
+    <!-- The hill, and the ground below it -->
+    <rect width="1024" height="470" fill="#d9773a"/>
+    <rect y="456" width="1024" height="568" fill="#a14a24"/>
+    <!-- Tunnels lead from the entrance to the chambers -->
+    <g fill="none" stroke="#fff1d6" stroke-width="80" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M512 60 C512 220 470 260 500 390 C530 520 500 640 540 790"/>
+      <path d="M500 390 C510 500 290 480 244 640"/>
+      <path d="M516 500 C560 610 720 520 786 640"/>
+    </g>
+    <!-- Chambers -->
+    <g fill="#fff1d6">
+      <ellipse cx="232" cy="692" rx="124" ry="96"/>
+      <ellipse cx="792" cy="664" rx="124" ry="104"/>
+      <ellipse cx="536" cy="828" rx="124" ry="80"/>
+    </g>
+    <!-- The one chamber with work to do -->
+    <circle cx="792" cy="664" r="58" fill="#1f7a6d"/>
+  </g>
+</svg>

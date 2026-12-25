@@ -1,0 +1,22 @@
+[package]
+name = "anthill-tasks"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Skips unchanged tasks and runs the rest in parallel"
+license = "MIT"
+repository = "https://github.com/0furkancolak/anthill-tasks"
+readme = "README.md"
+keywords = ["task-runner", "build", "make", "parallel", "cli"]
+categories = ["command-line-utilities", "development-tools::build-utils"]
+publish = false
+
+[dependencies]
+glob = "0.3.4"
+nix = { version = "0.32.0", features = ["process", "signal", "term"] }
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm", "scrolling-regions"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+signal-hook = "0.4.6"
+toml = "1.2.3"
