@@ -235,7 +235,7 @@ Hiçbir görev başlamadan bulunan hatalar (bozuk görev dosyası gibi) düz met
 Seçenekler ve o dizindeki görev adları tamamlanır.
 
 - **zsh** (macOS varsayılanı): `~/.zshrc` içinde `compinit` satırından sonra `source <(anthill-tasks --completions zsh)`
-- **bash:** `~/.bashrc` içine `eval "$(anthill-tasks --completions bash)"`
+- **bash:** `~/.bashrc` içine `eval "$(anthill-tasks --completions bash)"`. macOS'un Terminal uygulaması bash için `~/.bash_profile` dosyasını okur, satırı orada kullanabilirsiniz. macOS ile gelen bash 3.2 yeterlidir.
 - **fish:** `anthill-tasks --completions fish > ~/.config/fish/completions/anthill-tasks.fish`
 
 ### Çıkış kodları
@@ -281,7 +281,9 @@ Görevlerin çıktıları (`dist/`, `build/` gibi) bu kapsamda değildir, onlar�
 
 ## Sınırlar
 
-- macOS'ta **denenmedi**. Kod `aarch64-apple-darwin` hedefi için derleme denetiminden (`cargo clippy`) geçiyor, ancak o sistemde bağlanmadı ve çalıştırılmadı. Terminalin etkileşimli göreve devri, canlı ilerleme ve kabuk tamamlama da yalnızca Linux'ta denendi. Bash tamamlaması macOS'un bash 3.2 sürümünde denenmedi. Windows desteklenmez.
+- macOS'ta yalnızca macOS 27.3, Apple M4 üzerinde denendi: testlerin tamamı, bu belgedeki örnek proje, `--init` ve `--watch`, Ctrl+C, SIGTERM ve kapanan terminalden sonra süreç kalmadığı, `vi` açan etkileşimli görev, canlı ilerleme, zsh ile bash 3.2 ve 5.3 tamamlaması. Hazır paketin kurulumu, Gatekeeper izni, fish tamamlaması, Intel işlemcili Mac ve daha eski macOS sürümleri **denenmedi**. Windows desteklenmez.
+- macOS diskleri genellikle büyük ve küçük harfi ayırmaz, program ise yolları yazıldığı gibi karşılaştırır. `build/a` ile `Build/A` aynı dosya olsa da çakışan çıktı veya eksik `deps` olarak fark edilmez. Desenler de harf büyüklüğünü ayırır. Yolları her yerde aynı biçimde yazmanız gerekir.
+- `ü` gibi harfler dosya adında tek ya da iki karakterle (NFC veya NFD) saklanabilir. macOS düz yolda ikisini aynı sayar, desenlerde ise yalnızca yazılan biçim eşleşir ve öteki dosya sessizce izlenmez. Böyle dosyaların bulunduğu dizini desen yerine düz yol olarak yazabilirsiniz.
 - `env` içinde yazılmayan ortam değişkenleri, derleyici sürümü ve `inputs` içinde yazılmayan dosyalar izlenmez. Bunlar değişince görev yeniden çalışmaz.
 - `verify_outputs` yazılmadıkça çıktının yalnızca varlığına bakılır. Elle değiştirilen çıktıyı üreten görev yeniden çalışmaz, ona bağlı görevler çalışır.
 - Çıktı önbelleği yalnızca bu bilgisayarda çalışır, uzak önbellek yoktur. `inputs`, `env` ve `vars` içinde yazılmayan bir etken değiştiyse eski çıktı geri gelebilir. Boş dizinler saklanmaz.
@@ -294,6 +296,7 @@ Görevlerin çıktıları (`dist/`, `build/` gibi) bu kapsamda değildir, onlar�
 - Girdisi olmayan bir görev de bir kez başarılı olunca atlanır. Her seferinde çalışması gerekiyorsa `always = true` yazabilirsiniz.
 - Bir görev başka bir görevin çıktısını okuyorsa onu `deps` içine de yazmanız gerekir. Eksik bağımlılık uyarısı yalnızca `inputs` ve `outputs` içinde yazılanlara bakar, komutların gerçekte hangi dosyaları okuduğunu bilmez.
 - Kendi girdisini değiştiren görev bir sonraki sefer bir kez daha çalışır.
+- Girdi veya çıktı olarak yazılan bir dizindeki `.DS_Store` dosyaları yok sayılır, çünkü Finder bunları dizin açılınca kendisi oluşturur.
 - Desenler gizli dosyaları (`.env` gibi) eşlemez. Bunları adıyla yazabilirsiniz. Hiçbir dosyayla eşleşmeyen desen hata sayılmaz, bulunmayan düz yol sayılır.
 - Dizine giden sembolik bağların içi değil, yalnızca hedef yolu izlenir. Adı UTF-8 olmayan dosyalar desteklenmez.
 - Çok büyük bir dosya okunurken Ctrl+C, okuma bitince etkili olur.

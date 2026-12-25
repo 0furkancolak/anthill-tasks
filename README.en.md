@@ -60,7 +60,8 @@ anthill-tasks --graph mermaid          # the dependencies as a diagram
 
 ## Limits
 
-- **Not tried on macOS yet.** The code passes the compiler checks for Apple Silicon, but was only run on Linux. Windows is not supported.
+- On macOS it was only tried on macOS 27.3, Apple M4: all tests, the example project, `--watch`, no process left after Ctrl+C, SIGTERM or a closed terminal, an interactive task, the live progress, and completion in zsh, bash 3.2 and bash 5.3. **Not tried:** installing the package, the Gatekeeper permission, fish completion, Intel Macs and older macOS versions. Windows is not supported.
+- Paths are compared as they are written. On the usual macOS disks `build/a` and `Build/A` are the same file, but overlapping outputs or missing `deps` are then not noticed. A pattern with a letter such as `ü` matches only names that store it in the same Unicode form.
 - Only what a task lists is tracked. Other files, environment variables or a new compiler version do not make it run again.
 - A task that reads the output of another one must list it in `deps`. A missing entry causes a warning when `inputs` and `outputs` show it.
 - Background processes of a task are ended with the task, so it cannot start a permanent server.
