@@ -1,8 +1,12 @@
 mod common;
+mod composition;
 mod failures;
 mod hash_cache;
 mod options;
+mod output_cache;
 mod parallel;
 mod reports;
 mod skipping;
+mod task_settings;
 mod undeclared;
+mod watch;

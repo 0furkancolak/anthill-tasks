@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::console;
 use crate::error::Error;
+use crate::files::Digest;
 use crate::snapshot::Snapshot;
 
 #[cfg(test)]
@@ -28,7 +29,16 @@ const FORMAT_VERSION: u32 = 1;
 #[derive(Serialize, Deserialize)]
 struct Records {
     version: u32,
-    tasks: BTreeMap<String, Snapshot>,
+    tasks: BTreeMap<String, Record>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Record {
+    /// Hash of the outputs right after the run. Absent in records of older versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outputs: Option<Digest>,
+    #[serde(flatten)]
+    pub snapshot: Snapshot,
 }
 
 impl Default for Records {
@@ -88,12 +98,12 @@ impl State {
         Ok(Self { directory, records })
     }
 
-    pub fn get(&self, task: &str) -> Option<&Snapshot> {
+    pub fn get(&self, task: &str) -> Option<&Record> {
         self.records.tasks.get(task)
     }
 
-    pub fn record(&mut self, task: &str, snapshot: Snapshot) -> Result<(), Error> {
-        self.records.tasks.insert(task.to_owned(), snapshot);
+    pub fn record(&mut self, task: &str, record: Record) -> Result<(), Error> {
+        self.records.tasks.insert(task.to_owned(), record);
         self.save()
     }
 

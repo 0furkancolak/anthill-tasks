@@ -3,7 +3,10 @@
 use serde::{Serialize, Serializer};
 
 use crate::console;
+use crate::error::Error;
 use crate::summary::{Detail, Summary, seconds};
+
+const MAX_SHOWN_FILES: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -24,6 +27,16 @@ pub enum Event<'a> {
         task: &'a str,
         reason: &'a str,
     },
+    TaskRestored {
+        task: &'a str,
+        reason: String,
+    },
+    TaskRetried {
+        task: &'a str,
+        error: String,
+        attempt: u32,
+        attempts: u32,
+    },
     TaskFinished {
         task: &'a str,
         seconds: f64,
@@ -37,6 +50,16 @@ pub enum Event<'a> {
         task: &'a str,
         #[serde(serialize_with = "as_text")]
         line: &'a [u8],
+    },
+    Watching {
+        files: usize,
+    },
+    FilesChanged {
+        files: Vec<String>,
+    },
+    /// A problem that ends neither the program nor belongs to a task.
+    Error {
+        message: String,
     },
     Warning {
         message: String,
@@ -52,6 +75,7 @@ pub enum Event<'a> {
         task: &'a str,
         description: &'a str,
         needs: &'a [String],
+        only: &'a [String],
         #[serde(skip)]
         width: usize,
     },
@@ -84,6 +108,10 @@ impl Reporter {
         }
     }
 
+    pub fn error(&self, error: &Error) {
+        self.emit(&Event::Error { message: error.to_string() });
+    }
+
     pub fn warn(&self, message: impl Into<String>) {
         self.emit(&Event::Warning { message: message.into() });
     }
@@ -100,17 +128,26 @@ fn print_text(event: &Event<'_>) {
     match event {
         Event::TaskStarted { task, summary, .. } => console::line(&format!("run   {task}: {summary}")),
         Event::TaskSkipped { task, reason } => console::line(&format!("skip  {task}: {reason}")),
+        Event::TaskRestored { task, reason } => console::line(&format!("cache {task}: {reason}")),
+        Event::TaskRetried { task, error, attempt, attempts } => {
+            console::line(&format!("retry {task}: {error}, attempt {attempt} of {attempts}"));
+        }
         Event::TaskFinished { task, seconds: time } => {
             console::line(&format!("done  {task} ({})", seconds(*time)));
         }
         Event::TaskFailed { task, error, .. } => console::error(&format!("task '{task}': {error}")),
         Event::Output { task, line } => console::task_output(task, line),
+        Event::Watching { files } => {
+            console::line(&format!("watching {files} files, Ctrl+C to stop"));
+        }
+        Event::FilesChanged { files } => console::line(&format!("changed: {}", shorten(files))),
+        Event::Error { message } => console::error(message),
         Event::Warning { message } => console::warning(message),
         Event::TaskPlanned { task, verdict, explanation, width } => {
             console::line(&format!("{verdict:<5}  {task:<width$}  {explanation}"));
         }
-        Event::TaskListed { task, description, needs, width } => {
-            let details = describe_listed(description, needs);
+        Event::TaskListed { task, description, needs, only, width } => {
+            let details = join_words(&[description, &note("needs", needs), &note("only", only)]);
             console::line(format!("{task:<width$}  {details}").trim_end());
         }
         Event::RunFinished { summary, detail } => {
@@ -119,10 +156,21 @@ fn print_text(event: &Event<'_>) {
     }
 }
 
-fn describe_listed(description: &str, needs: &[String]) -> String {
-    let needs = match needs.is_empty() {
+fn shorten(names: &[String]) -> String {
+    let shown = names[..names.len().min(MAX_SHOWN_FILES)].join(", ");
+    match names.len().saturating_sub(MAX_SHOWN_FILES) {
+        0 => shown,
+        hidden => format!("{shown}, and {hidden} more"),
+    }
+}
+
+fn note(label: &str, names: &[String]) -> String {
+    match names.is_empty() {
         true => String::new(),
-        false => format!("(needs {})", needs.join(", ")),
-    };
-    [description, &needs].join(" ").trim().to_owned()
+        false => format!("({label} {})", names.join(", ")),
+    }
+}
+
+fn join_words(words: &[&str]) -> String {
+    words.iter().filter(|word| !word.is_empty()).copied().collect::<Vec<_>>().join(" ")
 }

@@ -130,10 +130,14 @@ impl<'c, 'a> Scheduler<'c, 'a> {
                 self.times.push(TaskTime { task: name, seconds });
                 reporter.emit(&Event::TaskFinished { task: name, seconds });
             }
-            Ok(Outcome::Skipped(result)) => {
+            Ok(Outcome::Restored(result)) => {
+                self.summary.restored += 1;
+                self.results.insert(name.to_owned(), result);
+            }
+            Ok(Outcome::Skipped { result, reason }) => {
                 self.summary.skipped += 1;
                 self.results.insert(name.to_owned(), result);
-                reporter.emit(&Event::TaskSkipped { task: name, reason: "up to date" });
+                reporter.emit(&Event::TaskSkipped { task: name, reason: &reason });
             }
             Err(failure) => {
                 self.times.push(TaskTime { task: name, seconds });

@@ -3,13 +3,15 @@ use std::os::unix::fs::PermissionsExt;
 use super::*;
 use crate::test_dir::TestDir;
 
-fn snapshot() -> Snapshot {
-    Snapshot {
+fn record() -> Record {
+    let snapshot = Snapshot {
         commands: "c".into(),
         inputs: [("dir/odd \"name\".txt".into(), "1".into())].into(),
         dependencies: BTreeMap::new(),
         environment: BTreeMap::new(),
-    }
+        variables: BTreeMap::new(),
+    };
+    Record { outputs: Some("o".into()), snapshot }
 }
 
 #[test]
@@ -17,8 +19,8 @@ fn records_survive_a_reload_until_forgotten() {
     let dir = TestDir::new();
     let _lock = StateLock::acquire(dir.path()).unwrap();
     let mut state = State::load(dir.path()).unwrap();
-    state.record("build", snapshot()).unwrap();
-    assert_eq!(State::load(dir.path()).unwrap().get("build"), Some(&snapshot()));
+    state.record("build", record()).unwrap();
+    assert_eq!(State::load(dir.path()).unwrap().get("build"), Some(&record()));
 
     state.forget("build").unwrap();
     assert_eq!(State::load(dir.path()).unwrap().get("build"), None);
@@ -58,7 +60,7 @@ fn the_state_directory_hides_itself_from_git_and_file_watchers() {
 fn only_the_owner_can_read_the_records() {
     let dir = TestDir::new();
     let _lock = StateLock::acquire(dir.path()).unwrap();
-    State::load(dir.path()).unwrap().record("build", snapshot()).unwrap();
+    State::load(dir.path()).unwrap().record("build", record()).unwrap();
     let metadata = fs::metadata(dir.path().join(STATE_DIR).join(STATE_FILE)).unwrap();
     assert_eq!(metadata.permissions().mode() & 0o077, 0);
 }

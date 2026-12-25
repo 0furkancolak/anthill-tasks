@@ -1,7 +1,7 @@
 //! `--dry-run`: explains every decision without running or writing anything.
 
 use crate::config::Task;
-use crate::decision::{self, Decision};
+use crate::decision::{self, Decision, Reason};
 use crate::error::Error;
 use crate::graph;
 use crate::report::Event;
@@ -12,6 +12,10 @@ use crate::workspace::Workspace;
 /// What a dry run predicts for one task.
 enum Forecast {
     Decided(Decision),
+    /// The outputs would come from the output cache.
+    Restorable(Vec<Reason>),
+    /// The task does not concern this computer.
+    Excluded(String),
     /// The real run would report this error instead of running the task.
     Failing(Error),
     /// The real run would never reach the task because these dependencies cannot succeed.
@@ -55,7 +59,11 @@ impl Plan<'_> {
         if !blockers.is_empty() {
             return Forecast::Blocked(blockers);
         }
-        self.decide(name, task).map_or_else(Forecast::Failing, Forecast::Decided)
+        if let Some(reason) = task.exclusion() {
+            self.results.insert(name.to_owned(), TaskResult::excluded());
+            return Forecast::Excluded(reason);
+        }
+        self.decide(name, task).unwrap_or_else(Forecast::Failing)
     }
 
     /// Outputs of earlier tasks that would run, whose contents are therefore unknown.
@@ -66,18 +74,34 @@ impl Plan<'_> {
         pending.flat_map(|name| tasks[name].outputs.iter().cloned()).collect()
     }
 
-    fn decide(&mut self, name: &str, task: &Task) -> Result<Decision, Error> {
+    fn decide(&mut self, name: &str, task: &Task) -> Result<Forecast, Error> {
         let pending_outputs = self.pending_outputs(name);
         let current = self.workspace.snapshot(name, task, &self.results, &pending_outputs)?;
-        let standing_reasons = self.workspace.standing_reasons(name, task)?;
-        let decision = decision::decide(&current, self.state.get(name), standing_reasons, &pending_outputs);
+        let record = self.state.get(name);
+        let standing_reasons = self.workspace.standing_reasons(name, task, record)?;
+        let decision = decision::decide(
+            &current,
+            record.map(|record| &record.snapshot),
+            standing_reasons,
+            &pending_outputs,
+        );
         let outputs = match decision {
             Decision::Skip => Some(self.workspace.hasher.hash_outputs(&task.outputs)?),
             Decision::Run(_) | Decision::Undecided(_) => None,
         };
         let fingerprint = current.fingerprint(self.workspace.project, name);
         self.results.insert(name.to_owned(), TaskResult { fingerprint, outputs });
-        Ok(decision)
+        match decision {
+            Decision::Run(reasons) => {
+                let stored = self.workspace.find_stored(name, task, &current, &reasons)?;
+                Ok(if stored.is_some() {
+                    Forecast::Restorable(reasons)
+                } else {
+                    Forecast::Decided(Decision::Run(reasons))
+                })
+            }
+            other => Ok(Forecast::Decided(other)),
+        }
     }
 }
 
@@ -88,6 +112,10 @@ fn describe(forecast: &Forecast) -> (&'static str, String) {
         Forecast::Decided(Decision::Undecided(names)) => {
             ("maybe", format!("depends on the new outputs of: {}", names.join(", ")))
         }
+        Forecast::Restorable(reasons) => {
+            ("cache", format!("{} (outputs are in the cache)", decision::describe(reasons)))
+        }
+        Forecast::Excluded(reason) => ("skip", reason.clone()),
         Forecast::Failing(error) => ("error", error.to_string()),
         Forecast::Blocked(names) => ("block", format!("cannot run without: {}", names.join(", "))),
     }

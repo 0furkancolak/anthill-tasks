@@ -1,8 +1,9 @@
 //! Decides whether a task has to run and explains why. Shared by real and dry runs.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use crate::files::Digest;
 use crate::snapshot::{Snapshot, is_covered};
 
 #[cfg(test)]
@@ -25,7 +26,10 @@ pub enum Reason {
     AlwaysRuns,
     CommandsChanged,
     EnvironmentChanged(String),
+    VariableChanged(String),
     OutputMissing(String),
+    OutputsChanged,
+    OutputsNotRecorded,
     InputAdded(String),
     InputChanged(String),
     InputRemoved(String),
@@ -48,7 +52,10 @@ pub fn decide(
     if current.commands != recorded.commands {
         reasons.push(Reason::CommandsChanged);
     }
-    reasons.extend(environment_changes(current, recorded));
+    let environment = changed_names(&current.environment, &recorded.environment);
+    reasons.extend(environment.into_iter().map(Reason::EnvironmentChanged));
+    let variables = changed_names(&current.variables, &recorded.variables);
+    reasons.extend(variables.into_iter().map(Reason::VariableChanged));
     reasons.extend(input_changes(current, recorded, pending_outputs));
     reasons.extend(dependency_changes(current, recorded));
     if !reasons.is_empty() {
@@ -60,11 +67,10 @@ pub fn decide(
     }
 }
 
-/// A variable that was added to or removed from the list also counts as changed.
-fn environment_changes(current: &Snapshot, recorded: &Snapshot) -> Vec<Reason> {
-    let names: BTreeSet<&String> = current.environment.keys().chain(recorded.environment.keys()).collect();
-    let is_changed = |name: &&String| current.environment.get(*name) != recorded.environment.get(*name);
-    names.into_iter().filter(is_changed).cloned().map(Reason::EnvironmentChanged).collect()
+/// A name that was added to or removed from the list also counts as changed.
+fn changed_names(current: &BTreeMap<String, Digest>, recorded: &BTreeMap<String, Digest>) -> Vec<String> {
+    let names: BTreeSet<&String> = current.keys().chain(recorded.keys()).collect();
+    names.into_iter().filter(|name| current.get(*name) != recorded.get(*name)).cloned().collect()
 }
 
 fn input_changes(current: &Snapshot, recorded: &Snapshot, pending_outputs: &[String]) -> Vec<Reason> {
@@ -123,6 +129,9 @@ impl fmt::Display for Reason {
             Self::AlwaysRuns => formatter.write_str("always runs"),
             Self::CommandsChanged => formatter.write_str("commands changed"),
             Self::EnvironmentChanged(name) => write!(formatter, "environment variable changed: {name}"),
+            Self::VariableChanged(name) => write!(formatter, "variable changed: {name}"),
+            Self::OutputsChanged => formatter.write_str("outputs were changed after the last run"),
+            Self::OutputsNotRecorded => formatter.write_str("outputs were not recorded by the last run"),
             Self::OutputMissing(path) => write!(formatter, "output missing: {path}"),
             Self::InputAdded(path) => write!(formatter, "input added: {path}"),
             Self::InputChanged(path) => write!(formatter, "input changed: {path}"),

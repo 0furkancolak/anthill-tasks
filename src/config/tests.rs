@@ -1,5 +1,9 @@
 use super::*;
 
+fn parse(text: &str) -> Result<Tasks, Error> {
+    loading::load("tasks.toml", &BTreeMap::new(), &|_| Ok(text.to_owned())).map(|loaded| loaded.tasks)
+}
+
 fn error_of(text: &str) -> String {
     parse(text).unwrap_err().to_string()
 }
@@ -57,4 +61,24 @@ fn a_value_written_into_env_is_rejected_without_repeating_it() {
     let message = error_of("[tasks.a]\ncommands=['x']\nenv=['TOKEN=secret']");
     assert!(message.contains("'TOKEN' must be written without a value"), "{message}");
     assert!(!message.contains("secret"), "{message}");
+}
+
+#[test]
+fn rejects_unusable_variables() {
+    assert!(error_of("[vars]\n'a-b' = 'x'").contains("variable name \"a-b\""));
+    let task = |vars: &str| format!("[vars]\nmode = 'x'\n[tasks.a]\ncommands = ['x']\n{vars}");
+    assert!(
+        error_of(&task("vars = ['mod']")).contains("task 'a': unknown variable 'mod', did you mean 'mode'?")
+    );
+    assert!(error_of(&task("vars = ['mode']\nenv = ['mode']")).contains("both 'env' and 'vars'"));
+}
+
+#[test]
+fn rejects_settings_out_of_range() {
+    let task = |setting: &str| error_of(&format!("[tasks.a]\ncommands = ['x']\n{setting}"));
+    assert!(task("retries = 101").contains("task 'a': retries must be"));
+    for only in ["'windows'", "[]", "['linux', 'beos']"] {
+        assert!(task(&format!("only = {only}")).contains("only must name one or more of: linux, macos"));
+    }
+    assert!(error_of("[output_cache]\nmax_mb = 0").contains("max_mb must be from 1"));
 }

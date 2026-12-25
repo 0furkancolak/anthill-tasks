@@ -1,6 +1,6 @@
 //! `--list`: shows the available tasks.
 
-use crate::config::{Task, Tasks};
+use crate::config::{Platforms, Task, Tasks};
 use crate::report::{Event, Reporter};
 
 pub fn show(tasks: &Tasks, targets: &[String], reporter: &Reporter) {
@@ -12,6 +12,7 @@ pub fn show(tasks: &Tasks, targets: &[String], reporter: &Reporter) {
             task: name,
             description: &task.description,
             needs: &task.dependencies,
+            only: task.only.as_ref().map_or(&[], Platforms::names),
             width,
         });
     }

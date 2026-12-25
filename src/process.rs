@@ -1,8 +1,9 @@
 //! Runs one shell command and makes sure that none of its processes outlive it.
 
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read};
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
@@ -45,7 +46,9 @@ impl StopConditions<'_> {
 
 /// How the commands of one task are run.
 pub struct Shell<'a> {
-    pub directory: &'a Path,
+    pub directory: PathBuf,
+    /// Variables to set, or to remove where there is no value.
+    pub variables: &'a BTreeMap<String, Option<String>>,
     pub task: &'a str,
     pub reporter: &'a Arc<Reporter>,
     pub stop: StopConditions<'a>,
@@ -57,7 +60,7 @@ impl Shell<'_> {
             return Ok(end);
         }
         let (output, output_writer) = io::pipe()?;
-        let mut group = ProcessGroup::spawn(command, self.directory, output_writer)?;
+        let mut group = ProcessGroup::spawn(self.command(command, output_writer)?)?;
         let output_closed = self.forward_output(output);
         let end = group.wait(&self.stop);
         // Kills background processes, which would otherwise keep the output open.
@@ -65,6 +68,21 @@ impl Shell<'_> {
         // Nothing is ever sent: this returns once the reader has dropped its sender.
         let _ = output_closed.recv_timeout(OUTPUT_GRACE);
         end
+    }
+
+    /// Both output streams share one pipe. With two, the order in which lines were written is lost.
+    fn command(&self, text: &str, output: PipeWriter) -> io::Result<Command> {
+        let mut command = Command::new("sh");
+        command.arg("-c").arg(text).current_dir(&self.directory);
+        command.stdin(Stdio::null()).stdout(output.try_clone()?).stderr(output);
+        // Values travel through the environment, so the shell never interprets them as code.
+        for (name, value) in self.variables {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
+        Ok(command)
     }
 
     /// Copies the output in the background. The returned channel closes when all of it was copied.
@@ -85,18 +103,8 @@ struct ProcessGroup {
 }
 
 impl ProcessGroup {
-    /// Both output streams share one pipe. With two, the order in which lines were written is lost.
-    fn spawn(command: &str, directory: &Path, output: PipeWriter) -> io::Result<Self> {
-        let leader = Command::new("sh")
-            .arg("-c")
-            .arg(command)
-            .current_dir(directory)
-            .stdin(Stdio::null())
-            .stdout(output.try_clone()?)
-            .stderr(output)
-            .process_group(0)
-            .spawn()?;
-        Ok(Self { leader })
+    fn spawn(mut command: Command) -> io::Result<Self> {
+        Ok(Self { leader: command.process_group(0).spawn()? })
     }
 
     fn wait(&mut self, stop: &StopConditions<'_>) -> io::Result<CommandEnd> {

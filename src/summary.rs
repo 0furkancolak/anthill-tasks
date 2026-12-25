@@ -16,6 +16,7 @@ const MAX_SHOWN_TIMES: usize = 10;
 pub struct Summary<'a> {
     pub ran: usize,
     pub skipped: usize,
+    pub restored: usize,
     pub failed: Vec<&'a str>,
     pub not_finished: Vec<Unfinished<'a>>,
     /// Tasks that ran or failed, slowest first.
@@ -88,7 +89,12 @@ impl<'a> Summary<'a> {
 
     fn counts(&self) -> String {
         let mut text = format!("{} ran, {} skipped", self.ran, self.skipped);
-        for (count, label) in [(self.failed.len(), "failed"), (self.not_finished.len(), "not finished")] {
+        let others = [
+            (self.restored, "restored"),
+            (self.failed.len(), "failed"),
+            (self.not_finished.len(), "not finished"),
+        ];
+        for (count, label) in others {
             if count > 0 {
                 text.push_str(&format!(", {count} {label}"));
             }

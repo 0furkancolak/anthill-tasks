@@ -49,7 +49,7 @@ struct Entry {
 ///
 /// The change time matters because, unlike the modification time, programs cannot set it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Identity {
+pub struct Identity {
     size: u64,
     modified_nanos: i128,
     changed_nanos: i128,
@@ -157,7 +157,7 @@ impl Entry {
 }
 
 impl Identity {
-    fn of(metadata: &Metadata) -> Self {
+    pub fn of(metadata: &Metadata) -> Self {
         let nanos = |seconds: i64, rest: i64| i128::from(seconds) * NANOS_PER_SECOND + i128::from(rest);
         Self {
             size: metadata.len(),

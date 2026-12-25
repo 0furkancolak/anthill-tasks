@@ -20,6 +20,8 @@ pub struct Snapshot {
     /// Hashes of the values, which may be secret. Absent in records of older versions.
     #[serde(default)]
     pub environment: BTreeMap<String, Digest>,
+    #[serde(default)]
+    pub variables: BTreeMap<String, Digest>,
 }
 
 /// What the dependents of a task need to know about it.
@@ -29,6 +31,14 @@ pub struct TaskResult {
     pub fingerprint: Digest,
     /// `None` in a dry run when the task would have to run first.
     pub outputs: Option<Digest>,
+}
+
+impl TaskResult {
+    /// For a task that does not concern this computer.
+    pub fn excluded() -> Self {
+        let nothing = files::hash_fields(["excluded"]);
+        Self { fingerprint: nothing.clone(), outputs: Some(nothing) }
+    }
 }
 
 pub type Results = BTreeMap<String, TaskResult>;
@@ -52,7 +62,13 @@ impl Snapshot {
             inputs,
             dependencies,
             environment: hash_environment(&task.environment),
+            variables: hash_variables(task),
         })
+    }
+
+    /// True in a dry run if a dependency would have to run first.
+    pub fn has_unknown_dependencies(&self) -> bool {
+        self.dependencies.values().any(|result| result.outputs.is_none())
     }
 
     /// Leaves out everything produced by earlier tasks, so that it is known before they run.
@@ -70,6 +86,9 @@ impl Snapshot {
         }
         for (variable, digest) in &self.environment {
             fields.extend(["environment", variable, digest]);
+        }
+        for (variable, digest) in &self.variables {
+            fields.extend(["variable", variable, digest]);
         }
         files::hash_fields(fields)
     }
@@ -93,6 +112,13 @@ fn hash_environment(names: &[String]) -> BTreeMap<String, Digest> {
         None => files::hash_fields(["unset"]),
     };
     names.iter().map(|name| (name.clone(), hash(name))).collect()
+}
+
+fn hash_variables(task: &Task) -> BTreeMap<String, Digest> {
+    let hash = |(name, value): (&String, &Option<String>)| {
+        value.as_ref().map(|value| (name.clone(), files::hash_fields([value])))
+    };
+    task.variables.iter().filter_map(hash).collect()
 }
 
 fn hash_inputs(

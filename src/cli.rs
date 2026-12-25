@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
@@ -20,7 +21,9 @@ Without a TASK every task is considered. Dependencies are always included.
 Options:
   -f, --file <PATH>  Tasks file (default: tasks.toml)
   -j, --jobs <N>     Tasks to run at the same time (default: number of CPUs)
+      --set <N=V>    Give a variable of the tasks file another value
   -n, --dry-run      Explain what would run and why, without running anything
+  -w, --watch        Run again whenever an input or the tasks file changes
   -k, --keep-going   After a failure, still run tasks that do not depend on it
   -l, --list         Show the tasks with their descriptions and dependencies
       --force        Run the named tasks (all if none is named) even if unchanged
@@ -43,7 +46,7 @@ pub enum Invocation {
     Run(RunOptions),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunOptions {
     pub file: PathBuf,
     pub jobs: NonZeroUsize,
@@ -53,6 +56,8 @@ pub struct RunOptions {
     pub hash_cache: HashCache,
     pub format: Format,
     pub detail: Detail,
+    /// Values from `--set`.
+    pub settings: BTreeMap<String, String>,
     pub targets: Vec<String>,
 }
 
@@ -61,6 +66,7 @@ pub enum Mode {
     Execute,
     DryRun,
     List,
+    Watch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,12 +92,18 @@ pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Invocation, Er
         };
         match flag {
             "-f" | "--file" => options.file = PathBuf::from(value()?),
+            "--set" => {
+                let setting = value()?;
+                let (name, value) = setting.split_once('=').ok_or_else(|| usage("--set needs NAME=VALUE"))?;
+                options.settings.insert(name.to_owned(), value.to_owned());
+            }
             "-j" | "--jobs" => options.jobs = parse_jobs(&value()?)?,
             _ => match argument.as_str() {
                 "-h" | "--help" => return Ok(Invocation::Help),
                 "-V" | "--version" => return Ok(Invocation::Version),
-                "-n" | "--dry-run" => options.mode = Mode::DryRun,
-                "-l" | "--list" => options.mode = Mode::List,
+                "-n" | "--dry-run" => options.set_mode(Mode::DryRun)?,
+                "-l" | "--list" => options.set_mode(Mode::List)?,
+                "-w" | "--watch" => options.set_mode(Mode::Watch)?,
                 "-k" | "--keep-going" => options.on_failure = OnFailure::KeepGoing,
                 "--no-cache" => options.hash_cache = HashCache::Disabled,
                 "--json" => options.format = Format::Json,
@@ -105,6 +117,16 @@ pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Invocation, Er
     Ok(Invocation::Run(options))
 }
 
+impl RunOptions {
+    fn set_mode(&mut self, mode: Mode) -> Result<(), Error> {
+        if self.mode != Mode::Execute && self.mode != mode {
+            return Err(usage("options that replace the normal run cannot be combined"));
+        }
+        self.mode = mode;
+        Ok(())
+    }
+}
+
 fn default_options() -> RunOptions {
     RunOptions {
         file: PathBuf::from(DEFAULT_FILE),
@@ -115,6 +137,7 @@ fn default_options() -> RunOptions {
         hash_cache: HashCache::Enabled,
         format: Format::Text,
         detail: Detail::Brief,
+        settings: BTreeMap::new(),
         targets: Vec::new(),
     }
 }

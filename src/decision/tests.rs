@@ -8,6 +8,7 @@ fn snapshot() -> Snapshot {
         inputs: [("a.txt".into(), "1".into()), ("gen/b.txt".into(), "1".into())].into(),
         dependencies: [("gen".into(), result)].into(),
         environment: [("HOME".into(), "1".into())].into(),
+        variables: [("mode".into(), "1".into())].into(),
     }
 }
 
@@ -26,6 +27,7 @@ fn skips_only_an_identical_snapshot() {
 #[test]
 fn names_every_kind_of_change() {
     let run = |reason| Decision::Run(vec![reason]);
+    assert_eq!(decide_change(|now| now.variables.clear()), run(Reason::VariableChanged("mode".into())));
     assert_eq!(decide_change(|now| now.environment.clear()), run(Reason::EnvironmentChanged("HOME".into())));
     assert_eq!(decide_change(|now| now.commands = "x".into()), run(Reason::CommandsChanged));
     assert_eq!(

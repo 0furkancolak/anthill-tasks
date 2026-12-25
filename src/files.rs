@@ -45,7 +45,7 @@ pub fn expand_input(root: &Path, pattern: &str) -> Result<Option<BTreeSet<String
     expand_glob(root, pattern).map(Some)
 }
 
-fn has_wildcard(text: &str) -> bool {
+pub fn has_wildcard(text: &str) -> bool {
     text.contains(['*', '?', '['])
 }
 
@@ -84,13 +84,23 @@ pub fn exists(root: &Path, relative: &str) -> Result<bool, Error> {
     path.try_exists().map_err(|cause| Error::io("access", &path, &cause))
 }
 
+/// Like `files_under`, but nothing is found where nothing exists.
+pub fn existing_files_under(root: &Path, relative: &str) -> Result<BTreeSet<String>, Error> {
+    match fs::symlink_metadata(root.join(relative)) {
+        Err(cause) if cause.kind() == io::ErrorKind::NotFound => Ok(BTreeSet::new()),
+        _ => files_under(root, relative),
+    }
+}
+
 /// The path itself if it is a file, or everything below it that is not a directory.
 pub fn files_under(root: &Path, relative: &str) -> Result<BTreeSet<String>, Error> {
     let mut files = BTreeSet::new();
     let mut pending = vec![root.join(relative)];
     while let Some(path) = pending.pop() {
         let metadata = fs::symlink_metadata(&path).map_err(|cause| Error::io("access", &path, &cause))?;
-        if metadata.is_dir() {
+        if metadata.is_dir() && path.ends_with(STATE_DIR) {
+            // Records of a project in a subdirectory change with every run.
+        } else if metadata.is_dir() {
             pending.extend(directory_entries(&path)?);
         } else {
             files.insert(relative_text(root, &path)?);
