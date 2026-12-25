@@ -36,7 +36,16 @@ fn reads_targets_file_and_dry_run_together() {
 
 #[test]
 fn rejects_bad_usage() {
-    for words in [["-j", "0"].as_slice(), &["-j", "many"], &["-j"], &["--nope"], &["--dry-run=yes"]] {
+    for words in [
+        ["-j", "0"].as_slice(),
+        &["-j", "many"],
+        &["-j"],
+        &["--nope"],
+        &["--dry-run=yes"],
+        &["--graph=svg"],
+        &["--completions", "tcsh"],
+        &["--list", "--init"],
+    ] {
         assert!(parse_words(words).is_err(), "{words:?}");
     }
 }

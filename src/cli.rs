@@ -4,6 +4,8 @@ use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::thread;
 
+use crate::completions::CompletionShell;
+use crate::diagram::DiagramFormat;
 use crate::error::Error;
 use crate::report::Format;
 use crate::summary::Detail;
@@ -26,11 +28,15 @@ Options:
   -w, --watch        Run again whenever an input or the tasks file changes
   -k, --keep-going   After a failure, still run tasks that do not depend on it
   -l, --list         Show the tasks with their descriptions and dependencies
+      --graph <F>    Show the dependencies as a diagram, F is mermaid or dot
       --force        Run the named tasks (all if none is named) even if unchanged
       --no-cache     Read every file again instead of trusting size and times
       --timings      Show every task duration and the slowest chain of tasks
       --json         Print one JSON object per event instead of text
       --no-progress  Do not show running tasks at the bottom of the terminal
+      --init         Write a sample tasks file, never over an existing one
+      --completions <S>
+                     Show the completion script for S, one of bash, zsh or fish
   -h, --help         Show this help
   -V, --version      Show the version
 
@@ -44,6 +50,7 @@ const DEFAULT_FILE: &str = "tasks.toml";
 pub enum Invocation {
     Help,
     Version,
+    Completions(CompletionShell),
     Run(RunOptions),
 }
 
@@ -68,7 +75,10 @@ pub enum Mode {
     Execute,
     DryRun,
     List,
+    Graph(DiagramFormat),
     Watch,
+    /// Write a sample tasks file.
+    Init,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,12 +117,15 @@ pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Invocation, Er
                 options.settings.insert(name.to_owned(), value.to_owned());
             }
             "-j" | "--jobs" => options.jobs = parse_jobs(&value()?)?,
+            "--graph" => options.set_mode(Mode::Graph(parse_diagram_format(&value()?)?))?,
+            "--completions" => return parse_shell(&value()?).map(Invocation::Completions),
             _ => match argument.as_str() {
                 "-h" | "--help" => return Ok(Invocation::Help),
                 "-V" | "--version" => return Ok(Invocation::Version),
                 "-n" | "--dry-run" => options.set_mode(Mode::DryRun)?,
                 "-l" | "--list" => options.set_mode(Mode::List)?,
                 "-w" | "--watch" => options.set_mode(Mode::Watch)?,
+                "--init" => options.set_mode(Mode::Init)?,
                 "-k" | "--keep-going" => options.on_failure = OnFailure::KeepGoing,
                 "--no-cache" => options.hash_cache = HashCache::Disabled,
                 "--no-progress" => options.progress = ProgressMode::Hidden,
@@ -168,6 +181,23 @@ fn split_value(argument: &str) -> (&str, Option<&str>) {
 
 fn parse_jobs(value: &str) -> Result<NonZeroUsize, Error> {
     value.parse().map_err(|_| usage(&format!("--jobs must be a whole number from 1 up, not '{value}'")))
+}
+
+fn parse_diagram_format(value: &str) -> Result<DiagramFormat, Error> {
+    match value {
+        "mermaid" => Ok(DiagramFormat::Mermaid),
+        "dot" => Ok(DiagramFormat::Dot),
+        _ => Err(usage(&format!("--graph must be mermaid or dot, not '{value}'"))),
+    }
+}
+
+fn parse_shell(value: &str) -> Result<CompletionShell, Error> {
+    match value {
+        "bash" => Ok(CompletionShell::Bash),
+        "zsh" => Ok(CompletionShell::Zsh),
+        "fish" => Ok(CompletionShell::Fish),
+        _ => Err(usage(&format!("--completions must be bash, zsh or fish, not '{value}'"))),
+    }
 }
 
 fn into_text(argument: OsString) -> Result<String, Error> {

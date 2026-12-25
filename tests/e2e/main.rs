@@ -1,7 +1,9 @@
 mod common;
+mod completions;
 mod composition;
 mod failures;
 mod hash_cache;
+mod helpers;
 mod options;
 mod output_cache;
 mod parallel;
