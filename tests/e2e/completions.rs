@@ -48,3 +48,12 @@ fn bash_completes_the_part_after_a_colon() {
         "site"
     );
 }
+
+/// Bash 3.2 leaves the option in one word, newer versions split it at `=`.
+#[test]
+fn bash_reads_the_file_name_after_an_equals_sign() {
+    let project = project();
+    let line = "anthill-tasks --file=web/tasks.toml ";
+    assert_eq!(complete(&project, line, "anthill-tasks --file=web/tasks.toml ''"), "site");
+    assert_eq!(complete(&project, line, "anthill-tasks --file = web/tasks.toml ''"), "site");
+}

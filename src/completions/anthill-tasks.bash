@@ -9,6 +9,8 @@ _anthill_tasks_names() {
                 file=${COMP_WORDS[index + 1]}
                 [[ $file == = ]] && file=${COMP_WORDS[index + 2]}
                 ;;
+            # Bash 3.2 does not split words at '='.
+            --file=?*) file=${COMP_WORDS[index]#*=} ;;
         esac
     done
     anthill-tasks --list --file "$file" 2>/dev/null | cut -d ' ' -f 1
