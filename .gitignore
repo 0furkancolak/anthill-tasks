@@ -1,3 +1,4 @@
 target/
 .anthill-tasks/
 example/build/
+/dist

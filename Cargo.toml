@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Skips unchanged tasks and runs the rest in parallel"
+license = "MIT"
+repository = "https://github.com/0furkancolak/anthill-tasks"
+readme = "README.md"
 publish = false
 
 [dependencies]
