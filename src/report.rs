@@ -234,7 +234,7 @@ impl Screen {
 
     fn close_display(&mut self) {
         if let Some(display) = self.display.take() {
-            let _ = display.close();
+            display.close();
         }
     }
 }

@@ -1,6 +1,7 @@
 //! The progress display below the output: running tasks and how long they have been running.
 
 use std::io::{self, Stdout};
+use std::mem;
 use std::time::Instant;
 
 use ratatui::backend::CrosstermBackend;
@@ -110,13 +111,21 @@ impl Display {
     }
 
     /// Removes the display. The next output starts where it was.
-    pub fn close(mut self) -> io::Result<()> {
+    pub fn close(mut self) {
+        // The terminal may be gone, and then nothing is left to clean up.
+        let _ = self.erase();
+        if self.terminal.show_cursor().is_err() {
+            // Dropping it would report the problem on the same terminal, and panic because that fails.
+            mem::forget(self.terminal);
+        }
+    }
+
+    fn erase(&mut self) -> io::Result<()> {
         self.write_pending()?;
         let start = self.terminal.get_frame().area().as_position();
         self.terminal.clear()?;
         // Clearing leaves the cursor at the end of the last line that was written.
-        self.terminal.set_cursor_position(start)?;
-        self.terminal.show_cursor()
+        self.terminal.set_cursor_position(start)
     }
 }
 

@@ -1,5 +1,4 @@
-//! Behavior on a real terminal, which `script` provides. Its options differ between platforms, so
-//! these tests only run on Linux.
+//! Behavior on a real terminal, which `script` provides.
 
 use std::io::{Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -8,10 +7,27 @@ use std::thread;
 
 use crate::common::{TestProject, wait_until};
 
+const PROGRAM: &str = env!("CARGO_BIN_EXE_anthill-tasks");
 const CURSOR_QUERY: &str = "\x1b[6n";
 const CURSOR_REPLY: &[u8] = b"\x1b[1;1R";
 const CTRL_C: &[u8] = b"\x03";
 const CTRL_Z: &[u8] = b"\x1a";
+
+/// The exit code of `script` is that of the command.
+#[cfg(target_os = "linux")]
+fn script_command(command: &str) -> Command {
+    let mut script = Command::new("script");
+    script.args(["-qefc", command, "/dev/null"]);
+    script
+}
+
+/// Other systems have the `script` of BSD, which takes the command as separate arguments.
+#[cfg(not(target_os = "linux"))]
+fn script_command(command: &str) -> Command {
+    let mut script = Command::new("script");
+    script.args(["-q", "/dev/null", "sh", "-c", command]);
+    script
+}
 
 /// A terminal that answers the one question a program may ask it.
 struct Terminal {
@@ -22,9 +38,11 @@ struct Terminal {
 
 impl Terminal {
     fn run(project: &TestProject, arguments: &str) -> Self {
-        let program = env!("CARGO_BIN_EXE_anthill-tasks");
-        let mut script = Command::new("script")
-            .args(["-qefc", &format!("stty cols 80 rows 24; {program} {arguments}"), "/dev/null"])
+        Self::run_shell(project, &format!("{PROGRAM} {arguments}"))
+    }
+
+    fn run_shell(project: &TestProject, command: &str) -> Self {
+        let mut script = script_command(&format!("stty cols 80 rows 24; {command}"))
             .current_dir(project.path("."))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -72,6 +90,12 @@ impl Terminal {
         self.screen.lock().unwrap().clone()
     }
 
+    /// Like closing the window.
+    fn close(&mut self) {
+        self.script.kill().unwrap();
+        self.script.wait().unwrap();
+    }
+
     #[track_caller]
     fn assert_exit_code(&mut self, expected: i32) {
         let status = self.script.wait().unwrap();
@@ -102,6 +126,18 @@ fn shows_no_progress_when_it_is_unwanted_or_would_only_flicker() {
     terminal.assert_exit_code(0);
     terminal.wait_for("0 ran, 1 skipped");
     assert!(!terminal.screen().contains(CURSOR_QUERY));
+}
+
+#[test]
+fn a_closed_terminal_ends_the_run_in_an_orderly_way() {
+    let project = TestProject::new("[tasks.slow]\ncommands = ['sleep 300']");
+    // The inner shell outlives the terminal to tell how the program ended. The outer one must not:
+    // macOS tells the other processes only once the first process of the terminal is gone.
+    let command = format!("sh -c 'trap : HUP; {PROGRAM}; echo $? > code'; true");
+    let mut terminal = Terminal::run_shell(&project, &command);
+    terminal.wait_for("0/1 done, 1 running");
+    terminal.close();
+    assert_eq!(project.wait_for("code"), "129");
 }
 
 const ASKING: &str = r#"
