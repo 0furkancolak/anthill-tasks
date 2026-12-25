@@ -48,6 +48,16 @@ fn returning_to_an_earlier_input_restores_its_outputs() {
     project.run(&["build"]).assert_stdout("0 ran, 1 skipped");
 }
 
+/// Otherwise a tool that compares dates, such as `make`, would take restored files for old ones.
+#[test]
+fn restored_outputs_are_newer_than_the_inputs() {
+    let project = built_twice();
+    project.write("in", "one\n");
+    project.run(&["build"]).assert_code(0).assert_stdout("1 restored");
+    let modified = |path| fs::metadata(project.path(path)).unwrap().modified().unwrap();
+    assert!(modified("out/data") >= modified("in"));
+}
+
 #[test]
 fn deleted_outputs_come_back() {
     let project = built_twice();

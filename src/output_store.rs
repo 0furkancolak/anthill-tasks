@@ -117,6 +117,8 @@ impl OutputStore {
         match &file.content {
             Content::File { digest, mode, .. } => {
                 self.copy_verified(&self.object_path(digest), &temporary, digest)?;
+                // On macOS a copy keeps the date of the original, unlike a file written by a command.
+                File::open(&temporary)?.set_modified(SystemTime::now())?;
                 fs::set_permissions(&temporary, Permissions::from_mode(*mode))?;
             }
             Content::Link { target } => symlink(target, &temporary)?,
