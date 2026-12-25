@@ -22,6 +22,9 @@ const READ_BUFFER_BYTES: usize = 64 * 1024;
 const GLOB_OPTIONS: MatchOptions =
     MatchOptions { case_sensitive: true, require_literal_separator: true, require_literal_leading_dot: true };
 
+/// The Finder of macOS writes this file into every directory that is opened in a window.
+const FINDER_SETTINGS: &str = ".DS_Store";
+
 /// A SHA-256 hash in hexadecimal.
 pub type Digest = String;
 
@@ -110,9 +113,11 @@ pub fn files_under(root: &Path, relative: &str) -> Result<BTreeSet<String>, Erro
 }
 
 fn directory_entries(directory: &Path) -> Result<Vec<PathBuf>, Error> {
-    fs::read_dir(directory)
+    let mut paths: Vec<PathBuf> = fs::read_dir(directory)
         .and_then(|entries| entries.map(|entry| entry.map(|entry| entry.path())).collect())
-        .map_err(|cause| Error::io("list", directory, &cause))
+        .map_err(|cause| Error::io("list", directory, &cause))?;
+    paths.retain(|path| !path.ends_with(FINDER_SETTINGS));
+    Ok(paths)
 }
 
 fn relative_text(root: &Path, path: &Path) -> Result<String, Error> {

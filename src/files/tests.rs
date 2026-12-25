@@ -32,6 +32,16 @@ fn plain_paths_may_be_directories_or_look_like_patterns() {
 }
 
 #[test]
+fn window_settings_of_the_finder_are_not_part_of_a_directory() {
+    let dir = TestDir::new();
+    for file in ["src/a.c", "src/.DS_Store", "src/deep/.DS_Store"] {
+        dir.write(file, "");
+    }
+    assert_eq!(names(expand_input(dir.path(), "src").unwrap()), ["src/a.c"]);
+    assert_eq!(names(expand_input(dir.path(), "src/.DS_Store").unwrap()), ["src/.DS_Store"]);
+}
+
+#[test]
 fn special_characters_in_the_project_directory_are_not_wildcards() {
     let dir = TestDir::new();
     dir.write("odd[1]*/a.c", "");
