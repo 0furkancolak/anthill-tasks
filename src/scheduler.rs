@@ -1,19 +1,21 @@
 //! Runs independent tasks at the same time, each as soon as its dependencies are done.
 
+use std::io::{self, IsTerminal};
 use std::num::NonZeroUsize;
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, Scope};
 use std::time::{Duration, Instant};
 
-use crate::cli::{OnFailure, RunOptions};
+use crate::cli::{OnFailure, ProgressMode, RunOptions};
 use crate::error::Error;
 use crate::execute::{self, Context, Failure, Outcome};
 use crate::interrupt::Interrupt;
-use crate::report::Event;
+use crate::report::{Event, Format};
 use crate::snapshot::Results;
 use crate::state::{State, StateLock};
 use crate::summary::{Summary, TaskTime};
+use crate::terminal;
 use crate::workspace::Workspace;
 
 struct Finished<'a> {
@@ -27,7 +29,7 @@ struct Scheduler<'c, 'a> {
     on_failure: OnFailure,
     /// Tasks not started yet, dependencies first.
     waiting: Vec<&'a str>,
-    running: usize,
+    running: Vec<&'a str>,
     results: Results,
     times: Vec<TaskTime<'a>>,
     interrupted: Vec<&'a str>,
@@ -51,13 +53,15 @@ pub fn run<'a>(
         context: &context,
         on_failure: options.on_failure,
         waiting: selected.to_vec(),
-        running: 0,
+        running: Vec::new(),
         results: Results::new(),
         times: Vec::new(),
         interrupted: Vec::new(),
         summary: Summary::default(),
     };
+    let display = is_display_wanted(options).then(|| reporter.show_progress(selected.len()));
     let scheduler = scheduler.run_all(options.jobs);
+    drop(display);
     // The tasks are done and recorded, so a lost cache is no reason to report a failure.
     if let Err(error) = context.workspace.hasher.save() {
         reporter.warn(error.to_string());
@@ -71,12 +75,17 @@ pub fn run<'a>(
     Ok(summary)
 }
 
+fn is_display_wanted(options: &RunOptions) -> bool {
+    let is_possible = io::stdout().is_terminal() && terminal::is_in_foreground();
+    options.format == Format::Text && options.progress == ProgressMode::Automatic && is_possible
+}
+
 impl<'c, 'a> Scheduler<'c, 'a> {
     fn run_all(mut self, jobs: NonZeroUsize) -> Self {
         let (sender, receiver) = mpsc::channel();
         thread::scope(|scope| {
             self.start_ready(scope, jobs, &sender);
-            while self.running > 0 {
+            while !self.running.is_empty() {
                 self.finish_one(&receiver);
                 self.start_ready(scope, jobs, &sender);
             }
@@ -93,10 +102,10 @@ impl<'c, 'a> Scheduler<'c, 'a> {
         'a: 'scope,
         'c: 'scope,
     {
-        while self.running < jobs.get() && !self.is_stopping() {
-            let Some(position) = self.waiting.iter().position(|name| self.is_ready(name)) else { return };
+        while self.running.len() < jobs.get() && !self.is_stopping() {
+            let Some(position) = self.next_position() else { return };
             let name = self.waiting.remove(position);
-            self.running += 1;
+            self.running.push(name);
             self.start(scope, name, sender.clone());
         }
     }
@@ -120,7 +129,7 @@ impl<'c, 'a> Scheduler<'c, 'a> {
 
     fn finish_one(&mut self, receiver: &Receiver<Finished<'a>>) {
         let Ok(Finished { name, time, outcome }) = receiver.recv() else { return };
-        self.running -= 1;
+        self.running.retain(|running| *running != name);
         let reporter = &self.context.workspace.reporter;
         let seconds = time.as_secs_f64();
         match outcome {
@@ -148,6 +157,20 @@ impl<'c, 'a> Scheduler<'c, 'a> {
                 reporter.emit(&Event::TaskFailed { task: name, error: failure.to_string(), seconds });
             }
         }
+    }
+
+    /// Interactive tasks need the terminal for themselves. They wait until nothing else can run.
+    fn next_position(&self) -> Option<usize> {
+        let tasks = &self.context.workspace.project.tasks;
+        if self.running.iter().any(|name| tasks[*name].interactive) {
+            return None;
+        }
+        let is_interactive = |name: &str| tasks[name].interactive;
+        let normal = self.waiting.iter().position(|name| self.is_ready(name) && !is_interactive(name));
+        normal.or_else(|| match self.running.is_empty() {
+            true => self.waiting.iter().position(|name| self.is_ready(name)),
+            false => None,
+        })
     }
 
     fn is_ready(&self, name: &str) -> bool {

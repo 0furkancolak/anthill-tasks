@@ -8,5 +8,7 @@ mod parallel;
 mod reports;
 mod skipping;
 mod task_settings;
+#[cfg(target_os = "linux")]
+mod terminal;
 mod undeclared;
 mod watch;

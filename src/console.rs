@@ -4,21 +4,17 @@
 use std::io::{self, Write};
 
 pub fn line(text: &str) {
-    let _ = writeln!(io::stdout().lock(), "{text}");
+    write_line(io::stdout().lock(), text.as_bytes());
 }
 
 pub fn error(text: &str) {
-    let _ = writeln!(io::stderr().lock(), "error: {text}");
+    write_line(io::stderr().lock(), format!("error: {text}").as_bytes());
 }
 
 pub fn warning(text: &str) {
-    let _ = writeln!(io::stderr().lock(), "warning: {text}");
+    write_line(io::stderr().lock(), format!("warning: {text}").as_bytes());
 }
 
-/// Writes one line of task output, prefixed with the name of the task.
-pub fn task_output(task: &str, text: &[u8]) {
-    let mut message = format!("[{task}] ").into_bytes();
-    message.extend_from_slice(text);
-    message.push(b'\n');
-    let _ = io::stdout().lock().write_all(&message);
+pub fn write_line(mut destination: impl Write, text: &[u8]) {
+    let _ = destination.write_all(&[text, b"\n"].concat());
 }

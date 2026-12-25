@@ -9,6 +9,7 @@ mod graph;
 mod hashing;
 mod interrupt;
 mod listing;
+mod live;
 mod loading;
 mod output_store;
 mod plan;
@@ -22,6 +23,7 @@ mod snapshot;
 mod state;
 mod suggestion;
 mod summary;
+mod terminal;
 #[cfg(test)]
 mod test_dir;
 mod watch;

@@ -49,6 +49,8 @@ pub struct Task {
     /// Run every time, even when nothing changed.
     pub always: bool,
     pub timeout_secs: Option<u64>,
+    /// Connect the commands to the terminal. No other task runs at the same time.
+    pub interactive: bool,
     /// How often a failed task is tried again.
     pub retries: u32,
     /// Run again when somebody changed the outputs.

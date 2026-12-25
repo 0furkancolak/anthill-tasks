@@ -30,6 +30,7 @@ Options:
       --no-cache     Read every file again instead of trusting size and times
       --timings      Show every task duration and the slowest chain of tasks
       --json         Print one JSON object per event instead of text
+      --no-progress  Do not show running tasks at the bottom of the terminal
   -h, --help         Show this help
   -V, --version      Show the version
 
@@ -56,6 +57,7 @@ pub struct RunOptions {
     pub hash_cache: HashCache,
     pub format: Format,
     pub detail: Detail,
+    pub progress: ProgressMode,
     /// Values from `--set`.
     pub settings: BTreeMap<String, String>,
     pub targets: Vec<String>,
@@ -79,6 +81,13 @@ pub enum OnFailure {
 pub enum HashCache {
     Enabled,
     Disabled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProgressMode {
+    /// Shown on a terminal.
+    Automatic,
+    Hidden,
 }
 
 pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Invocation, Error> {
@@ -106,6 +115,7 @@ pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Invocation, Er
                 "-w" | "--watch" => options.set_mode(Mode::Watch)?,
                 "-k" | "--keep-going" => options.on_failure = OnFailure::KeepGoing,
                 "--no-cache" => options.hash_cache = HashCache::Disabled,
+                "--no-progress" => options.progress = ProgressMode::Hidden,
                 "--json" => options.format = Format::Json,
                 "--timings" => options.detail = Detail::Timings,
                 "--force" => options.force = true,
@@ -137,6 +147,7 @@ fn default_options() -> RunOptions {
         hash_cache: HashCache::Enabled,
         format: Format::Text,
         detail: Detail::Brief,
+        progress: ProgressMode::Automatic,
         settings: BTreeMap::new(),
         targets: Vec::new(),
     }

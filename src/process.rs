@@ -1,8 +1,9 @@
 //! Runs one shell command and makes sure that none of its processes outlive it.
 
 use std::collections::BTreeMap;
-use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read};
-use std::os::unix::process::CommandExt;
+use std::io::{self, BufRead, BufReader, PipeReader, Read};
+use std::os::fd::AsFd;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Arc;
@@ -11,10 +12,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use nix::sys::signal::{Signal, killpg};
+use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
 use nix::unistd::Pid;
 
 use crate::interrupt::Interrupt;
-use crate::report::{Event, Reporter};
+use crate::report::{Event, Format, Reporter};
+use crate::terminal::Handover;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 /// Time between the polite SIGTERM and SIGKILL.
@@ -52,6 +55,15 @@ pub struct Shell<'a> {
     pub task: &'a str,
     pub reporter: &'a Arc<Reporter>,
     pub stop: StopConditions<'a>,
+    pub connection: Connection,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Connection {
+    /// No input, and every line of output is reported with the name of the task.
+    Captured,
+    /// The command reads and writes the terminal directly.
+    Terminal,
 }
 
 impl Shell<'_> {
@@ -59,8 +71,18 @@ impl Shell<'_> {
         if let Some(end) = self.stop.check() {
             return Ok(end);
         }
+        match self.connection {
+            Connection::Captured => self.run_captured(command),
+            Connection::Terminal => self.run_on_terminal(command),
+        }
+    }
+
+    fn run_captured(&self, command: &str) -> io::Result<CommandEnd> {
         let (output, output_writer) = io::pipe()?;
-        let mut group = ProcessGroup::spawn(self.command(command, output_writer)?)?;
+        // Both output streams share one pipe. With two, the order of the lines is lost.
+        let mut command = self.command(command);
+        command.stdin(Stdio::null()).stdout(output_writer.try_clone()?).stderr(output_writer);
+        let mut group = ProcessGroup::spawn(command)?;
         let output_closed = self.forward_output(output);
         let end = group.wait(&self.stop);
         // Kills background processes, which would otherwise keep the output open.
@@ -70,11 +92,20 @@ impl Shell<'_> {
         end
     }
 
-    /// Both output streams share one pipe. With two, the order in which lines were written is lost.
-    fn command(&self, text: &str, output: PipeWriter) -> io::Result<Command> {
+    fn run_on_terminal(&self, command: &str) -> io::Result<CommandEnd> {
+        let mut command = self.command(command);
+        if self.reporter.format() == Format::Json {
+            // Standard output is reserved for events.
+            command.stdout(io::stderr().as_fd().try_clone_to_owned()?);
+        }
+        let mut group = ProcessGroup::spawn(command)?;
+        let _handover = Handover::to(group.id());
+        group.wait_on_terminal(&self.stop)
+    }
+
+    fn command(&self, text: &str) -> Command {
         let mut command = Command::new("sh");
         command.arg("-c").arg(text).current_dir(&self.directory);
-        command.stdin(Stdio::null()).stdout(output.try_clone()?).stderr(output);
         // Values travel through the environment, so the shell never interprets them as code.
         for (name, value) in self.variables {
             match value {
@@ -82,7 +113,7 @@ impl Shell<'_> {
                 None => command.env_remove(name),
             };
         }
-        Ok(command)
+        command
     }
 
     /// Copies the output in the background. The returned channel closes when all of it was copied.
@@ -108,8 +139,31 @@ impl ProcessGroup {
     }
 
     fn wait(&mut self, stop: &StopConditions<'_>) -> io::Result<CommandEnd> {
+        self.wait_with(stop, |group| group.leader.try_wait())
+    }
+
+    /// Nobody could continue a command that was stopped with Ctrl+Z, so it is continued at once.
+    fn wait_on_terminal(&mut self, stop: &StopConditions<'_>) -> io::Result<CommandEnd> {
+        self.wait_with(stop, |group| {
+            match waitpid(group.id(), Some(WaitPidFlag::WNOHANG | WaitPidFlag::WUNTRACED))? {
+                WaitStatus::Exited(_, code) => Ok(Some(ExitStatus::from_raw(code << 8))),
+                WaitStatus::Signaled(_, signal, _) => Ok(Some(ExitStatus::from_raw(signal as i32))),
+                WaitStatus::Stopped(..) => {
+                    killpg(group.id(), Signal::SIGCONT)?;
+                    Ok(None)
+                }
+                _ => Ok(None),
+            }
+        })
+    }
+
+    fn wait_with(
+        &mut self,
+        stop: &StopConditions<'_>,
+        poll: impl Fn(&mut Self) -> io::Result<Option<ExitStatus>>,
+    ) -> io::Result<CommandEnd> {
         loop {
-            if let Some(status) = self.leader.try_wait()? {
+            if let Some(status) = poll(self)? {
                 return Ok(CommandEnd::Exited(status));
             }
             if let Some(end) = stop.check() {

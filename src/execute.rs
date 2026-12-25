@@ -10,7 +10,7 @@ use crate::decision::{self, Decision, Reason};
 use crate::error::Error;
 use crate::interrupt::Interrupt;
 use crate::output_store::{OutputStore, Stored};
-use crate::process::{CommandEnd, Shell, StopConditions};
+use crate::process::{CommandEnd, Connection, Shell, StopConditions};
 use crate::report::Event;
 use crate::snapshot::{Results, Snapshot, TaskResult};
 use crate::state::{Record, State};
@@ -168,7 +168,16 @@ fn run_attempts(context: &Context<'_>, name: &str, task: &Task) -> Result<(), Fa
 }
 
 fn run_once(context: &Context<'_>, name: &str, task: &Task) -> Result<(), Failure> {
-    run_commands(context, name, task)?;
+    match task.interactive {
+        true => {
+            let reporter = &context.workspace.reporter;
+            reporter.pause_display();
+            let result = run_commands(context, name, task);
+            reporter.resume_display();
+            result?;
+        }
+        false => run_commands(context, name, task)?,
+    }
     let missing = context.workspace.missing_outputs(task)?;
     match missing.is_empty() {
         true => Ok(()),
@@ -188,6 +197,10 @@ fn run_commands(context: &Context<'_>, name: &str, task: &Task) -> Result<(), Fa
         task: name,
         reporter: &context.workspace.reporter,
         stop,
+        connection: match task.interactive {
+            true => Connection::Terminal,
+            false => Connection::Captured,
+        },
     };
     for (index, command) in task.commands.iter().enumerate() {
         let end = shell
