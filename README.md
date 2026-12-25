@@ -1,4 +1,8 @@
+<p align="center"><img src="assets/logo/logo.svg" width="160" alt="anthill-tasks logosu"></p>
+
 # anthill-tasks
+
+[English](README.en.md)
 
 Değişmeyen işi atlar, kalanı paralel yürütür (küçük make). Görevler bir TOML dosyasında durur. Her görevin girdileri, çıktıları, bağımlılıkları ve komutları vardır.
 
@@ -10,9 +14,26 @@ Değişmeyen işi atlar, kalanı paralel yürütür (küçük make). Görevler b
 - `--watch` girdiler değiştikçe yalnızca etkilenen görevleri yeniden çalıştırır.
 - Terminalde çalışan görevler ve süreleri canlı görünür. Başka programlar için `--json` çıktısı vardır.
 
+## Kurulum
+
+**Paketten:** Releases sayfasından sisteminize uygun arşivi ve `SHA256SUMS` dosyasını indirebilirsiniz. macOS (Apple Silicon) ve Linux (x86_64) için paket vardır. Arşivi açtıktan sonra programı `PATH` içindeki bir dizine kopyalayabilirsiniz:
+
+```sh
+mkdir -p ~/.local/bin
+cp anthill-tasks-*/anthill-tasks ~/.local/bin/
+```
+
+macOS, kayıtlı bir geliştiricinin imzasını taşımayan indirilmiş programı engeller. İlk denemeden sonra Sistem Ayarları → Gizlilik ve Güvenlik altında izin verebilirsiniz.
+
+**Kaynaktan:** Rust 1.89 veya üstü gerekir. Repo dizininde şu komutu kullanabilirsiniz:
+
+```sh
+cargo install --locked --path .
+```
+
 ## Çalıştırma örneği
 
-Rust 1.89 veya üstü gerekir. Kurmak için `cargo install --path .` komutunu kullanabilirsiniz. [example](example) dizininde denemeye hazır küçük bir proje var:
+Reponun [example](example) dizininde denemeye hazır küçük bir proje var:
 
 ```toml
 [tasks.header]
@@ -284,3 +305,7 @@ Görevlerin çıktıları (`dist/`, `build/` gibi) bu kapsamda değildir, onlar�
 - Görevlerin stdout ve stderr çıktısı birbirinden ayrılamaz. Ayırmanız gerekirse komutun içinde `2> hata.log` gibi bir yönlendirme kullanabilirsiniz.
 - Aynı dizinde aynı anda tek çalıştırma olabilir, ikincisi hata verir.
 - Görev dosyası en çok 1 MiB ve 1000 görev olabilir.
+
+## Lisans
+
+[MIT](LICENSE). Programın içindeki açık kaynak yazılımların lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Güvenlik sorunlarını [SECURITY.md](SECURITY.md) içinde anlatıldığı gibi bildirebilirsiniz. Sürümler [CHANGELOG.md](CHANGELOG.md) dosyasında yazılıdır.

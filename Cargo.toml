@@ -7,6 +7,8 @@ description = "Skips unchanged tasks and runs the rest in parallel"
 license = "MIT"
 repository = "https://github.com/0furkancolak/anthill-tasks"
 readme = "README.md"
+keywords = ["task-runner", "build", "make", "parallel", "cli"]
+categories = ["command-line-utilities", "development-tools::build-utils"]
 publish = false
 
 [dependencies]
