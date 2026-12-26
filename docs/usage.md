@@ -238,7 +238,7 @@ Options and the names of the tasks in the current directory are completed.
 
 ## Installing from an archive
 
-Unpack the archive and copy the program to a directory on your `PATH`:
+On macOS, `brew install 0furkancolak/tap/anthill-tasks` installs the program. On Windows, the `-setup.exe` or Scoop does. For Linux there is also a `.tar.gz`. After unpacking it, copy the program to a directory on your `PATH`:
 
 ```sh
 mkdir -p ~/.local/bin

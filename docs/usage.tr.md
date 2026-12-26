@@ -238,7 +238,7 @@ Seçenekler ve o dizindeki görev adları tamamlanır.
 
 ## Arşivden kurulum
 
-Arşivi açtıktan sonra programı `PATH` içindeki bir dizine kopyalayabilirsiniz:
+macOS'ta program `brew install 0furkancolak/tap/anthill-tasks` ile, Windows'ta `-setup.exe` veya Scoop ile kurulabilir. Linux için `.tar.gz` de vardır. Arşivi açtıktan sonra programı `PATH` içindeki bir dizine kopyalayabilirsiniz:
 
 ```sh
 mkdir -p ~/.local/bin
