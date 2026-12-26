@@ -109,7 +109,7 @@ The commands run in `sh`, and in `cmd` on Windows, where the syntax is different
 - The output cache is local. There is no remote cache.
 - A short and predictable `env` value can be guessed from its hash in the records. On Windows, other users may be able to read the records if the project is outside your user folder.
 - Paths are compared as they are written. `build/a` and `Build/A` are the same file on most Mac and Windows disks, but this is not noticed.
-- **Nobody has used it by hand on Windows yet.** The tests run there on a Windows Server 2022 machine of GitHub. The Intel half of the Mac package ran with Rosetta, not on a real Intel Mac.
+- **Nobody has used it by hand on Windows yet.** The tests run there on a Windows Server 2022 machine of GitHub. The Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac.
 
 The [full list](docs/usage.md#limits) also names what was not tried on each system.
 

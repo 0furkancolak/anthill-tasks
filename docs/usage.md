@@ -279,7 +279,7 @@ This does not cover the outputs of your tasks (such as `dist/` and `build/`). Yo
 
 ## Limits
 
-- On macOS it was tried only on macOS 27.3, Apple M4: all tests, the example project in this document, `--init` and `--watch`, no process left after Ctrl+C, SIGTERM and a closed terminal, an interactive task that opens `vi`, the live progress, and completion in zsh, bash 3.2 and bash 5.3. Completion in fish and older versions of macOS were **not tried**. The Intel version was tried with Rosetta, not on a real Intel Mac.
+- On macOS it was tried only on macOS 27.3, Apple M4: all tests, the example project in this document, `--init` and `--watch`, no process left after Ctrl+C, SIGTERM and a closed terminal, an interactive task that opens `vi`, the live progress, and completion in zsh, bash 3.2 and bash 5.3. Completion in fish and older versions of macOS were **not tried**. The Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac.
 - On Windows the tests run on a Windows Server 2022 machine of GitHub, and nobody has used it by hand. The live progress in a real console window, an interactive task that reads the keyboard and closing the window were **not tried** there.
 - On Windows, outputs that contain links are not cached. The task gives a warning and runs as usual. There is no permission for executable files, so only the read-only mark is stored. There is no completion script for PowerShell.
 - On Windows, the directory `.anthill-tasks` takes the permissions of the project directory. If the project is outside your user folder, other users of the computer may be able to read the records.

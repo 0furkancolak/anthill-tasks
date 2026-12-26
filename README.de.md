@@ -109,7 +109,7 @@ Die Befehle laufen in `sh`, unter Windows in `cmd` mit anderer Syntax. Die Aufze
 - Der Ausgabe-Cache ist lokal. Einen entfernten Cache gibt es nicht.
 - Ein kurzer, vorhersehbarer Wert aus `env` lässt sich anhand seines Hashs in den Aufzeichnungen erraten. Unter Windows können andere Benutzerkonten die Aufzeichnungen unter Umständen lesen, wenn das Projekt außerhalb Ihres Benutzerordners liegt.
 - Pfade werden so verglichen, wie sie geschrieben sind. `build/a` und `Build/A` sind auf den meisten Mac- und Windows-Laufwerken dieselbe Datei, was aber nicht bemerkt wird.
-- **Unter Windows hat es noch niemand von Hand benutzt.** Die Tests laufen dort auf einem Rechner von GitHub mit Windows Server 2022. Der Intel-Teil des Mac-Pakets lief mit Rosetta, nicht auf einem echten Intel-Mac.
+- **Unter Windows hat es noch niemand von Hand benutzt.** Die Tests laufen dort auf einem Rechner von GitHub mit Windows Server 2022. Der Intel-Teil des Mac-Pakets wurde nur mit Rosetta gestartet, nie auf einem echten Intel-Mac benutzt.
 
 Was auf welchem System nicht ausprobiert wurde, steht in der [vollständigen Liste](docs/usage.md#limits).
 

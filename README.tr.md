@@ -109,7 +109,7 @@ Komutlar `sh` ile, Windows'ta ise söz dizimi farklı olan `cmd` ile çalışır
 - Çıktı önbelleği yereldir, uzak önbellek yoktur.
 - Kısa ve tahmin edilebilir bir `env` değeri kayıttaki özetinden bulunabilir. Windows'ta proje kullanıcı klasörünüzün dışındaysa kayıtları başka kullanıcılar okuyabilir.
 - Yollar yazıldığı gibi karşılaştırılır. `build/a` ile `Build/A` çoğu Mac ve Windows diskinde aynı dosyadır, ama bu fark edilmez.
-- **Windows'ta henüz elle kullanılmadı.** Testler orada GitHub'ın Windows Server 2022 makinesinde koşar. Mac paketinin Intel bölümü Rosetta ile denendi, gerçek bir Intel Mac'te denenmedi.
+- **Windows'ta henüz elle kullanılmadı.** Testler orada GitHub'ın Windows Server 2022 makinesinde koşar. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı.
 
 Her sistemde nelerin denenmediği de [tam listededir](docs/usage.tr.md#sınırlar).
 
