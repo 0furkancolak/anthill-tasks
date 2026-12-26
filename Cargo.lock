@@ -19,7 +19,7 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "anthill-tasks"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "glob",
  "nix 0.32.0",
@@ -29,6 +29,7 @@ dependencies = [
  "sha2 0.11.3",
  "signal-hook 0.4.6",
  "toml",
+ "windows-sys",
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 //! Paths written in the tasks file: relative to its directory and never outside it.
 
-use std::path::{Component, Path};
+use std::io;
+use std::path::{Component, Path, PathBuf};
 
 use crate::error::Error;
 use crate::state::STATE_DIR;
@@ -33,4 +34,28 @@ pub fn is_within(path: &str, directory: &str) -> bool {
 
 pub fn overlaps(first: &str, second: &str) -> bool {
     is_within(first, second) || is_within(second, first)
+}
+
+#[cfg(unix)]
+pub fn with_slashes(path: &str) -> String {
+    path.to_owned()
+}
+
+#[cfg(windows)]
+pub fn with_slashes(path: &str) -> String {
+    path.replace('\\', "/")
+}
+
+/// The full path of an existing file.
+#[cfg(unix)]
+pub fn absolute(file: &Path) -> io::Result<PathBuf> {
+    file.canonicalize()
+}
+
+/// The full path of an existing file. `canonicalize` would return a path that starts with `\\?\`,
+/// which neither `cmd` nor the glob crate accepts.
+#[cfg(windows)]
+pub fn absolute(file: &Path) -> io::Result<PathBuf> {
+    file.metadata()?;
+    std::path::absolute(file)
 }

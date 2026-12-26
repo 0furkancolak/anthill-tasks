@@ -1,10 +1,13 @@
 //! Runs the bash completion script. Zsh and fish are not present on every machine.
 
+use std::iter;
 use std::path::Path;
 use std::process::Command;
 
 use crate::common::TestProject;
 
+/// On Windows plain `bash` is the program that starts Linux.
+const BASH: &str = if cfg!(windows) { r"C:\Program Files\Git\bin\bash.exe" } else { "bash" };
 const TASKS: &str = "[include]\nweb = 'web/tasks.toml'\n[tasks.build]\ncommands = ['true']";
 
 fn project() -> TestProject {
@@ -21,10 +24,11 @@ fn complete(project: &TestProject, line: &str, words: &str) -> String {
         "source ./completion.bash; COMP_LINE='{line}'; COMP_POINT=${{#COMP_LINE}}; COMP_WORDS=({words}); \
          COMP_CWORD=$((${{#COMP_WORDS[@]}} - 1)); _anthill_tasks; echo \"${{COMPREPLY[*]}}\""
     );
-    let programs = Path::new(env!("CARGO_BIN_EXE_anthill-tasks")).parent().unwrap();
-    let search_path = format!("{}:{}", programs.display(), std::env::var("PATH").unwrap());
-    let mut command = Command::new("bash");
-    command.args(["--norc", "-c", &script]).current_dir(project.path("")).env("PATH", search_path);
+    let programs = Path::new(env!("CARGO_BIN_EXE_anthill-tasks")).parent().unwrap().to_owned();
+    let inherited = std::env::var_os("PATH").unwrap();
+    let search_path = std::env::join_paths(iter::once(programs).chain(std::env::split_paths(&inherited)));
+    let mut command = Command::new(BASH);
+    command.args(["--norc", "-c", &script]).current_dir(project.path("")).env("PATH", search_path.unwrap());
     let output = command.output().unwrap();
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
     String::from_utf8(output.stdout).unwrap().trim().to_owned()

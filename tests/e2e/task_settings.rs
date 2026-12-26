@@ -61,7 +61,7 @@ fn tasks_for_other_platforms_are_skipped_but_do_not_block() {
         inputs = ["missing"]
         commands = ["touch there"]
         [tasks.both]
-        only = ["linux", "macos"]
+        only = ["linux", "macos", "windows"]
         deps = ["there"]
         commands = ["touch both"]
         "#

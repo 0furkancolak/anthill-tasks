@@ -3,9 +3,8 @@
 //! lists which contents belong where.
 
 use std::collections::{BTreeSet, HashSet};
-use std::fs::{self, File, Permissions};
+use std::fs::{self, File};
 use std::io::{self, ErrorKind};
-use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
@@ -19,14 +18,22 @@ use crate::project_path;
 use crate::snapshot::Snapshot;
 use crate::state::STATE_DIR;
 
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(unix)]
+use unix as platform;
+#[cfg(windows)]
+use windows as platform;
+
 const STORE_DIR: &str = "outputs";
 const OBJECTS_DIR: &str = "objects";
 const ENTRIES_DIR: &str = "entries";
 const TEMPORARY_FILE: &str = "temporary";
 const KEY_VERSION: &str = "outputs 1";
 const BYTES_PER_MB: u64 = 1024 * 1024;
-const PERMISSION_BITS: u32 = 0o777;
-const OWNER_ONLY: u32 = 0o700;
 
 pub struct OutputStore {
     root: PathBuf,
@@ -117,11 +124,9 @@ impl OutputStore {
         match &file.content {
             Content::File { digest, mode, .. } => {
                 self.copy_verified(&self.object_path(digest), &temporary, digest)?;
-                // On macOS a copy keeps the date of the original, unlike a file written by a command.
-                File::open(&temporary)?.set_modified(SystemTime::now())?;
-                fs::set_permissions(&temporary, Permissions::from_mode(*mode))?;
+                platform::set_mode(&temporary, *mode)?;
             }
-            Content::Link { target } => symlink(target, &temporary)?,
+            Content::Link { target } => platform::create_link(target, &temporary)?,
         }
         let destination = self.root.join(&file.path);
         if let Some(parent) = destination.parent() {
@@ -157,7 +162,9 @@ impl OutputStore {
     fn write_entry(&self, key: &str, entry: &Entry) -> io::Result<()> {
         fs::create_dir_all(self.directory.join(OBJECTS_DIR))?;
         fs::create_dir_all(self.directory.join(ENTRIES_DIR))?;
-        fs::set_permissions(&self.directory, Permissions::from_mode(OWNER_ONLY))?;
+        // On Windows it has the permissions of the project directory.
+        #[cfg(unix)]
+        platform::hide_from_others(&self.directory)?;
         for file in &entry.files {
             if let Content::File { digest, .. } = &file.content {
                 self.store_object(&self.root.join(&file.path), digest)?;
@@ -177,7 +184,7 @@ impl OutputStore {
     }
 
     fn copy_verified(&self, source: &Path, destination: &Path, digest: &Digest) -> io::Result<()> {
-        fs::copy(source, destination)?;
+        platform::copy_as_new(source, destination)?;
         match files::hash_path(destination)? == *digest {
             true => Ok(()),
             false => Err(io::Error::new(ErrorKind::InvalidData, "the contents do not match their hash")),
@@ -273,11 +280,9 @@ impl Content {
     fn of(path: &Path) -> io::Result<Self> {
         let metadata = fs::symlink_metadata(path)?;
         if metadata.is_symlink() {
-            let target = fs::read_link(path)?.into_os_string().into_string();
-            let target = target.map_err(|_| io::Error::new(ErrorKind::InvalidData, "link is not UTF-8"))?;
-            return Ok(Self::Link { target });
+            return Ok(Self::Link { target: platform::read_link(path)? });
         }
-        let mode = metadata.mode() & PERMISSION_BITS;
+        let mode = platform::mode_of(&metadata);
         Ok(Self::File { digest: files::hash_path(path)?, size: metadata.len(), mode })
     }
 }

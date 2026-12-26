@@ -1,0 +1,21 @@
+# Tasks for anthill-tasks. Paths are relative to this file.
+#
+#   anthill-tasks             run everything that is not up to date
+#   anthill-tasks --dry-run   explain what would run and why
+#   anthill-tasks show --set name=Ada
+
+[vars]
+name = "world"
+
+[tasks.greeting]
+description = "Writes a greeting"
+outputs = ["build/greeting.txt"]
+vars = ["name"]
+commands = ['if not exist build mkdir build', '>build\greeting.txt echo Hello, %name%']
+
+[tasks.show]
+description = "Shows the greeting, every time"
+inputs = ["build/greeting.txt"]
+deps = ["greeting"]
+always = true
+commands = ['type build\greeting.txt']

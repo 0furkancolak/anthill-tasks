@@ -77,8 +77,10 @@ fn rejects_unusable_variables() {
 fn rejects_settings_out_of_range() {
     let task = |setting: &str| error_of(&format!("[tasks.a]\ncommands = ['x']\n{setting}"));
     assert!(task("retries = 101").contains("task 'a': retries must be"));
-    for only in ["'windows'", "[]", "['linux', 'beos']"] {
-        assert!(task(&format!("only = {only}")).contains("only must name one or more of: linux, macos"));
+    for only in ["'freebsd'", "[]", "['linux', 'beos']"] {
+        assert!(
+            task(&format!("only = {only}")).contains("only must name one or more of: linux, macos, windows")
+        );
     }
     assert!(error_of("[output_cache]\nmax_mb = 0").contains("max_mb must be from 1"));
 }

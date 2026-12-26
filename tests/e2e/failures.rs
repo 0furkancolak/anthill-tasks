@@ -3,16 +3,33 @@
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::common::{TestProject, finish, send_signal, wait_until};
+use crate::common::{INTERRUPT_EXIT_CODE, Signal, TestProject, finish, send_signal, wait_until};
 
-const SIGINT_EXIT_CODE: i32 = 130;
+#[cfg(unix)]
 const SIGTERM_EXIT_CODE: i32 = 143;
 
+/// The `sh` of Git needs a while to start.
+const TIMEOUT_SECS: u32 = if cfg!(windows) { 5 } else { 1 };
+
+/// Writes the number of the background process that was started last.
+#[cfg(unix)]
+const WRITE_PID: &str = "echo $! > pid";
+/// The `sh` of Git counts processes in its own way. The number that Windows uses is only final
+/// once `sleep` has replaced the copy of the shell that starts it.
+#[cfg(windows)]
+const WRITE_PID: &str = "until grep -q sleep /proc/$!/cmdline; do sleep 0.1; done; cat /proc/$!/winpid > pid";
+
 /// A killed process may stay visible as a zombie until its new parent collects it.
+#[cfg(unix)]
 fn is_running(pid: &str) -> bool {
     let output = Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap();
     let state = String::from_utf8(output.stdout).unwrap();
     !state.trim().is_empty() && !state.trim().starts_with('Z')
+}
+
+#[cfg(windows)]
+fn is_running(pid: &str) -> bool {
+    crate::cmd_tasks::is_running(pid)
 }
 
 #[test]
@@ -113,6 +130,7 @@ fn a_dry_run_explains_every_task_even_when_one_would_fail() {
     project.run(&["-n", "b"]).assert_code(0);
 }
 
+#[cfg(unix)]
 #[test]
 fn an_unreadable_output_is_a_failure_and_is_not_recorded() {
     let project = TestProject::new("[tasks.a]\noutputs = ['pipe']\ncommands = ['rm -f pipe; mkfifo pipe']");
@@ -122,15 +140,15 @@ fn an_unreadable_output_is_a_failure_and_is_not_recorded() {
 
 #[test]
 fn a_timeout_kills_every_process_of_the_task() {
-    let project = TestProject::new(
+    let project = TestProject::new(&format!(
         r#"
         [tasks.slow]
-        timeout_secs = 1
-        commands = ["trap '' TERM; sleep 300 & echo $! > pid; wait; sleep 300"]
+        timeout_secs = {TIMEOUT_SECS}
+        commands = ["trap '' TERM; sleep 300 & {WRITE_PID}; wait; sleep 300"]
         "#,
-    );
+    ));
     let started = Instant::now();
-    project.run(&[]).assert_code(1).assert_stderr("task 'slow': timed out after 1 s");
+    project.run(&[]).assert_code(1).assert_stderr(&format!("task 'slow': timed out after {TIMEOUT_SECS} s"));
     assert!(started.elapsed() < Duration::from_secs(15));
     let pid = project.wait_for("pid");
     wait_until("the background process to end", || !is_running(&pid));
@@ -139,17 +157,22 @@ fn a_timeout_kills_every_process_of_the_task() {
 
 #[test]
 fn an_interrupt_stops_the_task_and_does_not_record_it() {
-    for (signal, exit_code) in [("-INT", SIGINT_EXIT_CODE), ("-TERM", SIGTERM_EXIT_CODE)] {
+    let signals = [
+        (Signal::Interrupt, INTERRUPT_EXIT_CODE),
+        #[cfg(unix)]
+        (Signal::Terminate, SIGTERM_EXIT_CODE),
+    ];
+    for (signal, exit_code) in signals {
         // Exits with 0 when asked to stop, which must not be mistaken for success.
-        let project = TestProject::new(
+        let project = TestProject::new(&format!(
             r#"
             [tasks.slow]
-            commands = ["trap 'exit 0' TERM; sleep 300 & echo $! > pid; wait"]
+            commands = ["trap 'exit 0' TERM; sleep 300 & {WRITE_PID}; wait"]
             [tasks.z_next]
             deps = ["slow"]
             commands = ["touch next"]
             "#,
-        );
+        ));
         let child = project.command(&[]).spawn().unwrap();
         let pid = project.wait_for("pid");
         send_signal(&child, signal);
@@ -176,17 +199,20 @@ fn a_killed_runner_leaves_no_record_of_the_running_task() {
     // Without pipes: the surviving task would keep them open.
     let mut child = project.command(&[]).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
     let pid = project.wait_for("pid");
-    send_signal(&child, "-KILL");
+    send_signal(&child, Signal::Kill);
     child.wait().unwrap();
-    // SIGKILL cannot be handled, so this one documented case needs a manual cleanup.
-    Command::new("kill").args(["-KILL", &pid]).status().unwrap();
+    // SIGKILL cannot be handled, so this one documented case needs a manual cleanup. On Windows the
+    // job object ends the task.
+    if cfg!(unix) {
+        Command::new("kill").args(["-KILL", &pid]).status().unwrap();
+    }
     project.write("in", "fast\n");
     project.run(&["-n"]).assert_stdout("no successful run recorded");
 }
 
 #[test]
 fn background_processes_of_a_finished_command_are_killed() {
-    let project = TestProject::new("[tasks.a]\ncommands = ['sleep 300 & echo $! > pid']");
+    let project = TestProject::new(&format!("[tasks.a]\ncommands = ['sleep 300 & {WRITE_PID}']"));
     let started = Instant::now();
     project.run(&[]).assert_code(0);
     assert!(started.elapsed() < Duration::from_secs(15));
@@ -200,8 +226,8 @@ fn a_second_run_in_the_same_project_is_refused() {
     let first = project.command(&[]).spawn().unwrap();
     project.wait_for("started");
     project.run(&[]).assert_code(2).assert_stderr("another anthill-tasks is already running");
-    send_signal(&first, "-TERM");
-    finish(first).assert_code(SIGTERM_EXIT_CODE);
+    send_signal(&first, Signal::Interrupt);
+    finish(first).assert_code(INTERRUPT_EXIT_CODE);
 }
 
 #[test]

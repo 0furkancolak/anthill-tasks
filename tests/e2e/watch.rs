@@ -4,7 +4,7 @@ use std::process::Child;
 use std::thread;
 use std::time::Duration;
 
-use crate::common::{Run, TestProject, finish, send_signal, wait_until};
+use crate::common::{INTERRUPT_EXIT_CODE, Run, Signal, TestProject, finish, send_signal, wait_until};
 
 /// Several times longer than the interval between two looks at the files.
 const TIME_TO_NOTICE: Duration = Duration::from_secs(1);
@@ -39,8 +39,8 @@ fn wait_for_text(project: &TestProject, file: &str, expected: &str) {
 }
 
 fn stop(child: Child) -> Run {
-    send_signal(&child, "-INT");
-    finish(child).assert_code(130)
+    send_signal(&child, Signal::Interrupt);
+    finish(child).assert_code(INTERRUPT_EXIT_CODE)
 }
 
 #[test]

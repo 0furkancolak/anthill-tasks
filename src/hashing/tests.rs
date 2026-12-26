@@ -1,10 +1,12 @@
 use super::*;
 use crate::test_dir::TestDir;
 
+const NANOS_PER_SECOND: i128 = 1_000_000_000;
 const FAKE_DIGEST: &str = "fake567890123456789012345678901234567890123456789012345678901234";
 
 fn identity(dir: &TestDir, file: &str) -> Identity {
-    Identity::of(&fs::metadata(dir.path().join(file)).unwrap())
+    let path = dir.path().join(file);
+    Identity::of(&path, &fs::metadata(&path).unwrap()).unwrap()
 }
 
 /// A hasher that remembers a wrong hash, which reveals whether the file was read.

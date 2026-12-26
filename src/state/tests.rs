@@ -1,5 +1,3 @@
-use std::os::unix::fs::PermissionsExt;
-
 use super::*;
 use crate::test_dir::TestDir;
 
@@ -56,8 +54,11 @@ fn the_state_directory_hides_itself_from_git_and_file_watchers() {
     assert_eq!(fs::read_to_string(&ignore_file).unwrap(), "edited by the user\n");
 }
 
+#[cfg(unix)]
 #[test]
 fn only_the_owner_can_read_the_records() {
+    use std::os::unix::fs::PermissionsExt;
+
     let dir = TestDir::new();
     let _lock = StateLock::acquire(dir.path()).unwrap();
     State::load(dir.path()).unwrap().record("build", record()).unwrap();

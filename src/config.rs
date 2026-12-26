@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsStr;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::slice;
@@ -20,7 +20,7 @@ const MAX_TASKS: usize = 1000;
 const MAX_NAME_BYTES: usize = 100;
 const MAX_RETRIES: u32 = 100;
 const MAX_CACHE_MB: u64 = 1024 * 1024;
-const PLATFORMS: [&str; 2] = ["linux", "macos"];
+const PLATFORMS: [&str; 3] = ["linux", "macos", "windows"];
 const MAX_TIMEOUT_SECS: u64 = 7 * 24 * 60 * 60;
 
 pub type Tasks = BTreeMap<String, Task>;
@@ -136,7 +136,7 @@ impl Task {
 impl Project {
     /// `settings` replace the values of variables.
     pub fn load(file: &Path, settings: &BTreeMap<String, String>) -> Result<Self, Error> {
-        let file = fs::canonicalize(file).map_err(|cause| Error::io("read", file, &cause))?;
+        let file = project_path::absolute(file).map_err(|cause| Error::io("read", file, &cause))?;
         let root = file.parent().unwrap_or(Path::new("/")).to_owned();
         let name = file.file_name().and_then(OsStr::to_str);
         let name = name.ok_or_else(|| Error::new("the name of the tasks file is not valid UTF-8"))?;

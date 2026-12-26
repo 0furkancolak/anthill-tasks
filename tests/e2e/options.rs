@@ -1,6 +1,6 @@
 //! Options that change which tasks run and how the run ends.
 
-use crate::common::{Run, TestProject, finish, send_signal};
+use crate::common::{INTERRUPT_EXIT_CODE, Run, Signal, TestProject, finish, send_signal};
 
 const CHAIN: &str = r#"
 [tasks.gen]
@@ -87,7 +87,8 @@ commands = "COMMANDS"
 
 #[test]
 fn records_of_older_versions_stay_valid() {
-    let project = TestProject::new("[tasks.a]\ncommands = ['true']");
+    let project = TestProject::new("");
+    std::fs::write(project.path("tasks.toml"), "[tasks.a]\ncommands = ['true']").unwrap();
     // SHA-256 of the length 4 as eight little-endian bytes, followed by "true".
     let commands = "46d058fc4ef77f3fd874fde10d5335b24dbbb60eb4f66d45d732ab1c5b0d7250";
     project.write(".anthill-tasks/state.toml", &OLD_RECORD.replace("COMMANDS", commands));
@@ -176,8 +177,8 @@ fn keep_going_still_stops_on_an_interrupt() {
     );
     let child = project.command(&["-k", "-j1"]).spawn().unwrap();
     project.wait_for("started");
-    send_signal(&child, "-INT");
-    let run = finish(child).assert_code(130);
+    send_signal(&child, Signal::Interrupt);
+    let run = finish(child).assert_code(INTERRUPT_EXIT_CODE);
     run.assert_stdout("not finished: a, b\n");
     assert!(!project.exists("b"));
 }

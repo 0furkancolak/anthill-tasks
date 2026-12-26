@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
-use std::os::unix::ffi::OsStrExt;
 
 use serde::{Deserialize, Serialize};
 
@@ -108,7 +107,7 @@ fn upstream_outputs(project: &Project, name: &str) -> Vec<String> {
 
 fn hash_environment(names: &[String]) -> BTreeMap<String, Digest> {
     let hash = |name: &String| match env::var_os(name) {
-        Some(value) => files::hash_fields([b"set", value.as_bytes()]),
+        Some(value) => files::hash_fields([b"set", value.as_encoded_bytes()]),
         None => files::hash_fields(["unset"]),
     };
     names.iter().map(|name| (name.clone(), hash(name))).collect()

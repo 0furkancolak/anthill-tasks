@@ -16,14 +16,27 @@ Değişmeyen işi atlar, kalanı paralel yürütür (küçük make). Görevler b
 
 ## Kurulum
 
-**Paketten:** Releases sayfasından sisteminize uygun arşivi ve `SHA256SUMS` dosyasını indirebilirsiniz. macOS (Apple Silicon) ve Linux (x86_64) için paket vardır. Arşivi açtıktan sonra programı `PATH` içindeki bir dizine kopyalayabilirsiniz:
+**macOS ve Linux**, [Homebrew](https://brew.sh) ile. Mac paketi Apple Silicon ve Intel işlemcide çalışır:
+
+```sh
+brew install 0furkancolak/tap/anthill-tasks
+```
+
+**Windows**, [Scoop](https://scoop.sh) ile:
+
+```powershell
+scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
+scoop install anthill-tasks
+```
+
+**Paketten:** Releases sayfasından sisteminize uygun arşivi ve `SHA256SUMS` dosyasını indirebilirsiniz. macOS (Apple Silicon ve Intel), Linux (x86_64) ve Windows (x86_64) için paket vardır. Arşivi açtıktan sonra programı `PATH` içindeki bir dizine kopyalayabilirsiniz:
 
 ```sh
 mkdir -p ~/.local/bin
 cp anthill-tasks-*/anthill-tasks ~/.local/bin/
 ```
 
-macOS, kayıtlı bir geliştiricinin imzasını taşımayan indirilmiş programı engeller. İlk denemeden sonra Sistem Ayarları → Gizlilik ve Güvenlik altında izin verebilirsiniz.
+Mac paketi imzalı ve Apple onaylıdır. Windows paketi imzasızdır, elle indirilirse Windows ilk açılışta uyarır.
 
 **Kaynaktan:** Rust 1.89 veya üstü gerekir. Repo dizininde şu komutu kullanabilirsiniz:
 
@@ -33,7 +46,7 @@ cargo install --locked --path .
 
 ## Çalıştırma örneği
 
-Reponun [example](example) dizininde denemeye hazır küçük bir proje var:
+Reponun [example](example) dizininde denemeye hazır küçük bir proje var. Komutları `sh` içindir, Windows'ta çalışmaz; orada `anthill-tasks --init` ile başlayabilirsiniz:
 
 ```toml
 [tasks.header]
@@ -137,13 +150,13 @@ Yanlış yazılan görev adı için en yakın ad önerilir: `unknown task 'stie'
 | `inputs` | Dosya, dizin veya `*`, `?`, `[...]`, `**` içeren desenler |
 | `outputs` | Görevin oluşturduğu dosya veya dizinler (desen değil, düz yol) |
 | `deps` | Önce bitmesi gereken görevler |
-| `commands` | Sırayla `sh -c` ile çalışan komutlar. Biri başarısız olursa sonraki çalışmaz |
+| `commands` | Sırayla `sh -c` ile, Windows'ta `cmd /c` ile çalışan komutlar. Biri başarısız olursa sonraki çalışmaz |
 | `env` | Değeri değişince görevi yeniden çalıştıran ortam değişkenlerinin adları |
 | `always` | `true` ise görev her seferinde çalışır |
 | `timeout_secs` | Görevin bütün komutları için toplam süre sınırı (isteğe bağlı) |
 | `retries` | Başarısız olan veya süresi dolan görevin kaç kez daha deneneceği. Her deneme baştan başlar ve `timeout_secs` süresini yeniden alır |
 | `vars` | Komutların kullandığı değişkenlerin adları, bkz. [Değişkenler](#değişkenler) |
-| `only` | `"macos"`, `"linux"` veya ikisinin listesi. Başka platformda görev atlanır, ona bağlı görevler çalışır |
+| `only` | `"macos"`, `"linux"`, `"windows"` veya bunların listesi. Başka platformda görev atlanır, ona bağlı görevler çalışır |
 | `interactive` | `true` ise komutlar terminali doğrudan kullanır, o sırada başka görev çalışmaz |
 | `verify_outputs` | `true` ise elle değiştirilen çıktı fark edilir ve görev yeniden çalışır |
 | `cache` | `false` ise çıktılar [çıktı önbelleğine](#çıktı-önbelleği) alınmaz |
@@ -166,6 +179,23 @@ commands = ['./compile.sh --mode "$mode" --output build/app']
 `anthill-tasks build --set mode=release` bu görevi başka değerle çalıştırır. Değer komut metnine eklenmez, `$mode` adlı ortam değişkeni olarak verilir. Bu yüzden içindeki `;` veya `$(...)` kabuk tarafından çalıştırılmaz. Boşluk içeren değerler için `"$mode"` biçiminde tırnak kullanmanız gerekir.
 
 Değer değişince yalnızca o değişkeni `vars` içinde sayan görevler yeniden çalışır. Görevin saymadığı değişken komutta tanımsızdır. Bilinmeyen ad hatadır.
+
+### Windows
+
+Komutları Windows'un kendi kabuğu `cmd` çalıştırır, bu yüzden söz dizimi farklıdır:
+
+```toml
+[tasks.build]
+inputs = ["src/**"]
+outputs = ["build/app.exe"]
+vars = ["mode"]
+commands = ['if not exist build mkdir build', 'compile.cmd --mode "%mode%" --output build\app.exe']
+```
+
+- Değişkenler `%mode%` diye yazılır. `cmd` değeri komut metnine kendisi yerleştirdiği için `"`, `%`, `&`, `|`, `<`, `>`, `^` veya satır sonu içeren değer kabul edilmez, görev hata verir ve hiçbir şey çalışmaz. Parantez içeren değerler için `"%mode%"` biçiminde tırnak kullanmanız gerekir. Tanımsız değişken `%mode%` olarak kalır.
+- `cmd` yalnızca ilk satırı okuduğu için her komut tek satır olmalıdır, birden çok satır hatadır.
+- Aynı görev dosyasını her sistemde kullanmak için `only` ile sisteme özel görevler yazabilir ya da Git ile gelen `sh` programını `sh build.sh` biçiminde çağırabilirsiniz.
+- `inputs` ve `outputs` içinde `/` ve `\` kullanılabilir. Program yolları her zaman `/` ile gösterir.
 
 ### Başka görev dosyaları
 
@@ -246,6 +276,7 @@ Seçenekler ve o dizindeki görev adları tamamlanır.
 | 1 | Bir görev başarısız oldu veya `--dry-run` başarısız olacağını gördü |
 | 2 | Hatalı kullanım, bozuk görev dosyası veya kayıt dosyası hatası |
 | 129, 130, 131, 143 | SIGHUP, SIGINT (Ctrl+C), SIGQUIT veya SIGTERM ile durduruldu |
+| 130, 149 (Windows) | Ctrl+C veya Ctrl+Break ile durduruldu |
 
 ## Nasıl çalışır
 
@@ -271,7 +302,7 @@ Görevlerin çıktıları (`dist/`, `build/` gibi) bu kapsamda değildir, onlar�
 
 **Eksik `deps` uyarısı.** Bir görev başka bir görevin çıktısını okuyor ama onu doğrudan ya da dolaylı olarak `deps` içinde saymıyorsa uyarı yazılır. Uyarı çalışmayı durdurmaz.
 
-**Süreçler.** Her komut kendi süreç grubunda çalışır. Süre dolunca veya Ctrl+C gelince gruba SIGTERM, 2 saniye sonra hâlâ yaşayan varsa SIGKILL gönderilir. Komut normal bittiğinde arkada bıraktığı süreçler de kapatılır, yani görevle kalıcı bir sunucu başlatılamaz.
+**Süreçler.** Her komut kendi süreç grubunda çalışır. Süre dolunca veya Ctrl+C gelince gruba SIGTERM, 2 saniye sonra hâlâ yaşayan varsa SIGKILL gönderilir. Komut normal bittiğinde arkada bıraktığı süreçler de kapatılır, yani görevle kalıcı bir sunucu başlatılamaz. Windows'ta süreç grubunun yerini iş nesnesi (job object) alır: SIGTERM yerine gruba Ctrl+Break gider, 2 saniye sonra kalan bütün süreçler sonlandırılır. Etkileşimli görev beklenmeden sonlandırılır.
 
 **Çıktı.** Bir görevin yazdığı her şey, hata çıktısı (stderr) dahil, yazıldığı sırayla ve başında görevin adıyla **stdout**'a gider. stderr'e yalnızca programın kendi hata ve uyarıları yazılır. İki akış ayrı tutulsaydı satırların sırası korunamazdı.
 
@@ -281,8 +312,12 @@ Görevlerin çıktıları (`dist/`, `build/` gibi) bu kapsamda değildir, onlar�
 
 ## Sınırlar
 
-- macOS'ta yalnızca macOS 27.3, Apple M4 üzerinde denendi: testlerin tamamı, bu belgedeki örnek proje, `--init` ve `--watch`, Ctrl+C, SIGTERM ve kapanan terminalden sonra süreç kalmadığı, `vi` açan etkileşimli görev, canlı ilerleme, zsh ile bash 3.2 ve 5.3 tamamlaması. Hazır paketin kurulumu, Gatekeeper izni, fish tamamlaması, Intel işlemcili Mac ve daha eski macOS sürümleri **denenmedi**. Windows desteklenmez.
-- macOS diskleri genellikle büyük ve küçük harfi ayırmaz, program ise yolları yazıldığı gibi karşılaştırır. `build/a` ile `Build/A` aynı dosya olsa da çakışan çıktı veya eksik `deps` olarak fark edilmez. Desenler de harf büyüklüğünü ayırır. Yolları her yerde aynı biçimde yazmanız gerekir.
+- macOS'ta yalnızca macOS 27.3, Apple M4 üzerinde denendi: testlerin tamamı, bu belgedeki örnek proje, `--init` ve `--watch`, Ctrl+C, SIGTERM ve kapanan terminalden sonra süreç kalmadığı, `vi` açan etkileşimli görev, canlı ilerleme, zsh ile bash 3.2 ve 5.3 tamamlaması. Fish tamamlaması ve daha eski macOS sürümleri **denenmedi**. Intel sürümü Rosetta ile denendi, gerçek bir Intel Mac'te denenmedi.
+- Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, elle kullanılmadı. Gerçek bir konsol penceresindeki canlı ilerleme, klavyeden okuyan etkileşimli görev ve pencerenin kapatılması orada **denenmedi**.
+- Windows'ta bağ (link) içeren çıktılar önbelleğe alınmaz, görev uyarı verir ve olağan biçimde çalışır. Çalıştırılabilir dosya izni olmadığı için yalnızca salt okunur işareti saklanır. PowerShell için tamamlama betiği yoktur.
+- Windows'ta `.anthill-tasks` dizini proje dizininin izinlerini alır. Proje kullanıcı klasörünüzün dışındaysa kayıtları bilgisayarın başka kullanıcıları okuyabilir.
+- Windows'ta UTF-8 olmayan görev çıktısındaki Türkçe harfler gibi karakterler `�` olarak görünür. Böyle komutların başına `chcp 65001 >nul &&` ekleyebilirsiniz.
+- macOS ve Windows diskleri genellikle büyük ve küçük harfi ayırmaz, program ise yolları yazıldığı gibi karşılaştırır. `build/a` ile `Build/A` aynı dosya olsa da çakışan çıktı veya eksik `deps` olarak fark edilmez. Desenler de harf büyüklüğünü ayırır. Yolları her yerde aynı biçimde yazmanız gerekir.
 - `ü` gibi harfler dosya adında tek ya da iki karakterle (NFC veya NFD) saklanabilir. macOS düz yolda ikisini aynı sayar, desenlerde ise yalnızca yazılan biçim eşleşir ve öteki dosya sessizce izlenmez. Böyle dosyaların bulunduğu dizini desen yerine düz yol olarak yazabilirsiniz.
 - `env` içinde yazılmayan ortam değişkenleri, derleyici sürümü ve `inputs` içinde yazılmayan dosyalar izlenmez. Bunlar değişince görev yeniden çalışmaz.
 - `verify_outputs` yazılmadıkça çıktının yalnızca varlığına bakılır. Elle değiştirilen çıktıyı üreten görev yeniden çalışmaz, ona bağlı görevler çalışır.
@@ -302,7 +337,7 @@ Görevlerin çıktıları (`dist/`, `build/` gibi) bu kapsamda değildir, onlar�
 - Çok büyük bir dosya okunurken Ctrl+C, okuma bitince etkili olur.
 - Hash önbelleği dosya sisteminin zamanlarına güvenir. Saati geri kalan bir ağ diskinde veya sistem saati geri alındığında bir değişiklik kaçabilir. Böyle bir ortamda `--no-cache` kullanabilirsiniz.
 - Kısa ve tahmin edilebilir bir `env` değeri, kayıttaki özetinden deneme yoluyla bulunabilir.
-- Programın kendisi SIGKILL ile öldürülürse çalışan komutlar kapatılamaz. `setsid` ile gruptan ayrılan süreçler de kapatılamaz.
+- Programın kendisi SIGKILL ile öldürülürse çalışan komutlar kapatılamaz (Windows'ta kapatılır). `setsid` ile gruptan ayrılan süreçler de kapatılamaz.
 - `nohup` altında bile SIGHUP çalışmayı durdurur.
 - `interactive` olmayan komutların girdisi kapalıdır ve çıktısı terminale değil boruya gider. Soru soran komutlar çalışmaz, bazı araçlar renk kullanmaz.
 - Görevlerin stdout ve stderr çıktısı birbirinden ayrılamaz. Ayırmanız gerekirse komutun içinde `2> hata.log` gibi bir yönlendirme kullanabilirsiniz.

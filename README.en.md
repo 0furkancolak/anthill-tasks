@@ -12,14 +12,27 @@ Skips unchanged tasks and runs the rest in parallel, like a small `make`. [Türk
 
 ## Installation
 
-From a package: download the archive for your system and `SHA256SUMS` from the Releases page. There are packages for macOS (Apple Silicon) and Linux (x86_64). Unpack the archive and put the program into a directory of your `PATH`:
+**macOS and Linux**, with [Homebrew](https://brew.sh). The Mac package runs on Apple Silicon and Intel:
+
+```sh
+brew install 0furkancolak/tap/anthill-tasks
+```
+
+**Windows**, with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
+scoop install anthill-tasks
+```
+
+From a package: download the archive for your system and `SHA256SUMS` from the Releases page. There are packages for macOS (Apple Silicon and Intel), Linux (x86_64) and Windows (x86_64). Unpack the archive and put the program into a directory of your `PATH`:
 
 ```sh
 mkdir -p ~/.local/bin
 cp anthill-tasks-*/anthill-tasks ~/.local/bin/
 ```
 
-macOS blocks a downloaded program that is not signed by a registered developer. After the first attempt you can allow it in System Settings → Privacy & Security.
+The Mac package is signed and approved by Apple. The Windows package is not signed, so Windows warns when a copy downloaded by hand is opened.
 
 From source, with Rust 1.89 or newer, in the directory of this repository:
 
@@ -56,12 +69,17 @@ anthill-tasks --watch                  # run again on every change
 anthill-tasks --graph mermaid          # the dependencies as a diagram
 ```
 
+On Windows `cmd` runs the commands, so they are written for it: `%mode%` instead of `$mode`, and one line for each command. `anthill-tasks --init` writes an example that fits the system. `cmd` puts values into the text of the command, so a variable of `[vars]` that contains `"`, `%`, `&`, `|`, `<`, `>`, `^` or a line break is refused. Put quotes around values with parentheses: `"%mode%"`. `only = "windows"` limits a task to Windows, and the `sh` of Git can be called as `sh build.sh`.
+
 `anthill-tasks --help` lists every option. The [Turkish README](README.md) describes all task settings, the output cache, included files, JSON events and exit codes.
 
 ## Limits
 
-- On macOS it was only tried on macOS 27.3, Apple M4: all tests, the example project, `--watch`, no process left after Ctrl+C, SIGTERM or a closed terminal, an interactive task, the live progress, and completion in zsh, bash 3.2 and bash 5.3. **Not tried:** installing the package, the Gatekeeper permission, fish completion, Intel Macs and older macOS versions. Windows is not supported.
-- Paths are compared as they are written. On the usual macOS disks `build/a` and `Build/A` are the same file, but overlapping outputs or missing `deps` are then not noticed. A pattern with a letter such as `ü` matches only names that store it in the same Unicode form.
+- On macOS it was only tried on macOS 27.3, Apple M4: all tests, the example project, `--watch`, no process left after Ctrl+C, SIGTERM or a closed terminal, an interactive task, the live progress, and completion in zsh, bash 3.2 and bash 5.3. **Not tried:** fish completion and older macOS versions. The Intel part was tried with Rosetta, not on a real Intel Mac.
+- On Windows the tests run on a Windows Server 2022 machine of GitHub, but nobody has used it by hand. **Not tried there:** the live progress in a real console window, an interactive task that reads the keyboard, and closing the window.
+- Missing on Windows: outputs with links are not cached (the task runs as usual, with a warning), of the permissions only the read-only mark is stored, and there is no completion for PowerShell. Output that is not UTF-8 is shown with `�`; `chcp 65001 >nul &&` in front of the command helps. The directory `.anthill-tasks` has the permissions of the project directory, so outside your user folder others may be able to read the records.
+- On Windows, processes are asked to stop with Ctrl+Break and are ended after 2 seconds through a job object, also when anthill-tasks itself is killed. The exit code after Ctrl+Break is 149.
+- Paths are compared as they are written. On the usual macOS and Windows disks `build/a` and `Build/A` are the same file, but overlapping outputs or missing `deps` are then not noticed. A pattern with a letter such as `ü` matches only names that store it in the same Unicode form.
 - Only what a task lists is tracked. Other files, environment variables or a new compiler version do not make it run again.
 - A task that reads the output of another one must list it in `deps`. A missing entry causes a warning when `inputs` and `outputs` show it.
 - Background processes of a task are ended with the task, so it cannot start a permanent server.

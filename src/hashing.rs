@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind, Write};
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -18,6 +17,10 @@ use crate::state::STATE_DIR;
 
 #[cfg(test)]
 mod tests;
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod windows;
 
 const CACHE_FILE: &str = "hashes";
 const TEMPORARY_FILE: &str = "hashes.new";
@@ -25,7 +28,6 @@ const HEADER: &str = "anthill-tasks hashes 1";
 const DIGEST_CHARS: usize = 64;
 /// Longer than the coarsest timestamps in use, which are the 2 seconds of FAT.
 const SETTLING_NANOS: i128 = 3_000_000_000;
-const NANOS_PER_SECOND: i128 = 1_000_000_000;
 
 pub struct Hasher {
     root: PathBuf,
@@ -92,7 +94,7 @@ impl Hasher {
             return files::hash_path(path);
         };
         // Read before the contents: a change made while hashing then does not match the entry.
-        let identity = Identity::of(&metadata);
+        let identity = Identity::of(path, &metadata)?;
         let started_at = now_nanos();
         if let Some(digest) = lock(cache).find(relative, identity) {
             return Ok(digest);
@@ -157,17 +159,6 @@ impl Entry {
 }
 
 impl Identity {
-    pub fn of(metadata: &Metadata) -> Self {
-        let nanos = |seconds: i64, rest: i64| i128::from(seconds) * NANOS_PER_SECOND + i128::from(rest);
-        Self {
-            size: metadata.len(),
-            modified_nanos: nanos(metadata.mtime(), metadata.mtime_nsec()),
-            changed_nanos: nanos(metadata.ctime(), metadata.ctime_nsec()),
-            device: metadata.dev(),
-            inode: metadata.ino(),
-        }
-    }
-
     /// False also for times in the future, which would otherwise look settled forever.
     fn is_settled(&self, now_nanos: i128) -> bool {
         now_nanos - self.modified_nanos.max(self.changed_nanos) > SETTLING_NANOS

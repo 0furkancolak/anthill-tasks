@@ -1,7 +1,5 @@
 use super::*;
 use crate::hashing::Hasher;
-use std::os::unix::fs::symlink;
-
 use crate::test_dir::TestDir;
 
 fn names(files: Option<BTreeSet<String>>) -> Vec<String> {
@@ -44,8 +42,10 @@ fn window_settings_of_the_finder_are_not_part_of_a_directory() {
 #[test]
 fn special_characters_in_the_project_directory_are_not_wildcards() {
     let dir = TestDir::new();
-    dir.write("odd[1]*/a.c", "");
-    let root = dir.path().join("odd[1]*");
+    // Windows allows no star in a name.
+    let name = if cfg!(windows) { "odd[1]" } else { "odd[1]*" };
+    dir.write(&format!("{name}/a.c"), "");
+    let root = dir.path().join(name);
     assert_eq!(names(expand_input(&root, "*.c").unwrap()), ["a.c"]);
 }
 
@@ -62,11 +62,12 @@ fn output_hash_covers_names_and_contents() {
     assert_ne!(hash(), original);
 }
 
+#[cfg(unix)]
 #[test]
 fn links_in_a_cycle_are_hashed_without_following_them() {
     let dir = TestDir::new();
     dir.write("out/file", "");
-    symlink("..", dir.path().join("out/loop")).unwrap();
+    std::os::unix::fs::symlink("..", dir.path().join("out/loop")).unwrap();
     assert!(Hasher::without_cache(dir.path()).hash_outputs(&["out".to_owned()]).is_ok());
 }
 

@@ -109,8 +109,9 @@ fn scan(project: &Project, selected: &[&str]) -> Scan {
     let matches = patterns.filter_map(|pattern| files::expand_input(&project.root, pattern).ok().flatten());
     let inputs = matches.flatten().filter(|path| !is_covered(path, &outputs));
     let identify = |path: String| {
-        let metadata = fs::metadata(project.root.join(&path)).ok()?;
-        Some((path, Identity::of(&metadata)))
+        let full_path = project.root.join(&path);
+        let metadata = fs::metadata(&full_path).ok()?;
+        Some((path, Identity::of(&full_path, &metadata).ok()?))
     };
     inputs.chain(project.files.iter().cloned()).filter_map(identify).collect()
 }

@@ -3,7 +3,6 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Read};
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use glob::{MatchOptions, Pattern};
@@ -122,7 +121,8 @@ fn directory_entries(directory: &Path) -> Result<Vec<PathBuf>, Error> {
 
 fn relative_text(root: &Path, path: &Path) -> Result<String, Error> {
     let relative = path.strip_prefix(root).unwrap_or(path);
-    relative.to_str().map(str::to_owned).ok_or_else(|| not_utf8(path))
+    let text = relative.to_str().ok_or_else(|| not_utf8(path))?;
+    Ok(project_path::with_slashes(text))
 }
 
 fn not_utf8(path: &Path) -> Error {
@@ -137,7 +137,7 @@ pub fn hash_path(path: &Path) -> io::Result<Digest> {
         return hash_contents(path);
     }
     if is_symlink {
-        return Ok(hash_fields([b"symlink", fs::read_link(path)?.as_os_str().as_bytes()]));
+        return Ok(hash_fields([b"symlink", fs::read_link(path)?.as_os_str().as_encoded_bytes()]));
     }
     // Opening a pipe or a device could block forever.
     Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"))

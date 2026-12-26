@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.1
+
+- The Mac package also runs on Macs with an Intel processor.
+- A package for Windows (x86_64). Commands run with `cmd`, and `only` accepts `"windows"`.
+- Installation with Homebrew and Scoop.
+
+## 0.1.0
 
 First version.
 

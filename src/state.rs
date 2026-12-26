@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -22,7 +21,9 @@ const TEMPORARY_FILE: &str = "state.toml.new";
 const IGNORE_FILE: &str = ".gitignore";
 const IGNORE_EVERYTHING: &str = "*\n";
 const LOCK_FILE: &str = "lock";
-/// A short secret in `env` could be guessed from its hash.
+/// A short secret in `env` could be guessed from its hash. On Windows the file has the permissions
+/// of the project directory.
+#[cfg(unix)]
 const OWNER_ONLY: u32 = 0o600;
 const FORMAT_VERSION: u32 = 1;
 
@@ -126,8 +127,11 @@ impl State {
     /// Renaming is atomic, so a crash leaves either the old or the new records, never half of them.
     fn replace_file(&self, path: &Path, text: &str) -> io::Result<()> {
         let temporary = self.directory.join(TEMPORARY_FILE);
-        let mut file =
-            OpenOptions::new().write(true).create(true).truncate(true).mode(OWNER_ONLY).open(&temporary)?;
+        let mut options = OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, OWNER_ONLY);
+        let mut file = options.open(&temporary)?;
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
         fs::rename(&temporary, path)

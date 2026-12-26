@@ -1,19 +1,20 @@
 //! Outputs of earlier runs that come back without running the commands.
 
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
 use std::thread;
 use std::time::Duration;
 
 use crate::common::TestProject;
 
+/// Links are not cached on Windows.
+const CREATE_LINK: &str = if cfg!(windows) { "true" } else { "ln -sfn data out/link" };
 const CACHED: &str = r#"
 [output_cache]
 max_mb = 1
 [tasks.build]
 inputs = ["in"]
 outputs = ["out"]
-commands = ["echo ran >> log", "mkdir -p out/bin; cat in > out/data; cp in out/bin/tool; chmod 755 out/bin/tool; ln -sfn data out/link"]
+commands = ["echo ran >> log", "mkdir -p out/bin; cat in > out/data; cp in out/bin/tool; chmod 755 out/bin/tool; CREATE_LINK"]
 [tasks.use]
 deps = ["build"]
 inputs = ["out/**"]
@@ -24,8 +25,12 @@ fn log_lines(project: &TestProject) -> usize {
     project.read("log").lines().count()
 }
 
+fn cached_tasks() -> String {
+    CACHED.replace("CREATE_LINK", CREATE_LINK)
+}
+
 fn built_twice() -> TestProject {
-    let project = TestProject::new(CACHED);
+    let project = TestProject::new(&cached_tasks());
     for contents in ["one\n", "two\n"] {
         project.write("in", contents);
         project.run(&["build"]).assert_code(0).assert_stdout("1 ran");
@@ -42,9 +47,14 @@ fn returning_to_an_earlier_input_restores_its_outputs() {
     run.assert_stdout("0 ran, 0 skipped, 1 restored");
     assert_eq!(log_lines(&project), 2);
     assert_eq!(project.read("out/data"), "one\n");
-    assert_eq!(fs::read_link(project.path("out/link")).unwrap().to_str(), Some("data"));
-    let mode = fs::metadata(project.path("out/bin/tool")).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o755);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        assert_eq!(fs::read_link(project.path("out/link")).unwrap().to_str(), Some("data"));
+        let mode = fs::metadata(project.path("out/bin/tool")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+    }
     project.run(&["build"]).assert_stdout("0 ran, 1 skipped");
 }
 
@@ -77,12 +87,13 @@ fn never_deletes_or_hides_files_that_it_does_not_know() {
     assert_eq!(project.read("out/mine"), "precious");
 }
 
+#[cfg(unix)]
 #[test]
 fn does_not_write_through_a_link_that_replaced_an_output() {
     let project = built_twice();
     fs::remove_dir_all(project.path("out")).unwrap();
     project.write("elsewhere/data", "keep");
-    symlink("elsewhere", project.path("out")).unwrap();
+    std::os::unix::fs::symlink("elsewhere", project.path("out")).unwrap();
     project.write("in", "one\n");
     project.run(&["-n", "build"]).assert_stdout("run    build");
 }
@@ -121,7 +132,10 @@ fn forced_always_and_excluded_tasks_really_run() {
     let project = built_twice();
     project.run(&["--force", "build"]).assert_stdout("1 ran");
     for setting in ["always = true", "cache = false"] {
-        project.write("tasks.toml", &CACHED.replace("[tasks.build]", &format!("[tasks.build]\n{setting}")));
+        project.write(
+            "tasks.toml",
+            &cached_tasks().replace("[tasks.build]", &format!("[tasks.build]\n{setting}")),
+        );
         for contents in ["three", "four", "three", "four"] {
             project.write("in", contents);
             project.run(&["build"]).assert_code(0).assert_stdout("1 ran");
@@ -131,7 +145,7 @@ fn forced_always_and_excluded_tasks_really_run() {
 
 #[test]
 fn nothing_is_stored_unless_asked() {
-    let project = TestProject::new(&CACHED.replace("[output_cache]\nmax_mb = 1\n", ""));
+    let project = TestProject::new(&cached_tasks().replace("[output_cache]\nmax_mb = 1\n", ""));
     project.write("in", "x");
     project.run(&[]).assert_code(0);
     assert!(!project.exists(".anthill-tasks/outputs"));

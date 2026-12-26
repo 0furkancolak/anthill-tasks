@@ -6,7 +6,10 @@ use std::path::Path;
 
 use crate::error::Error;
 
+#[cfg(unix)]
 const SAMPLE: &str = include_str!("sample/tasks.toml");
+#[cfg(windows)]
+const SAMPLE: &str = include_str!("sample/tasks-windows.toml");
 
 /// Never touches a file that exists.
 pub fn create(path: &Path) -> Result<(), Error> {

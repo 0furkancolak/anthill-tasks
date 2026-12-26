@@ -8,8 +8,10 @@ fn the_sample_file_works_as_it_is() {
     project.remove("tasks.toml");
     project.run(&["--init"]).assert_code(0).assert_stdout("created tasks.toml");
     project.run(&[]).assert_code(0).assert_stdout("[show] Hello, world");
-    let run = project.run(&["show", "--set", "name=$(id) \"x\""]).assert_code(0);
-    run.assert_stdout("[show] Hello, $(id) \"x\"");
+    // On Windows a quote in a value is refused.
+    let name = if cfg!(windows) { "$(id) x" } else { "$(id) \"x\"" };
+    let run = project.run(&["show", "--set", &format!("name={name}")]).assert_code(0);
+    run.assert_stdout(&format!("[show] Hello, {name}"));
 }
 
 #[test]

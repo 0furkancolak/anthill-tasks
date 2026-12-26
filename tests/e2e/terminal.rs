@@ -184,6 +184,6 @@ fn an_interactive_task_can_be_interrupted_from_outside_and_works_without_a_termi
         TestProject::new("[tasks.a]\ninteractive = true\ncommands = ['echo x > started; sleep 300']");
     let child = project.command(&[]).stdin(Stdio::null()).spawn().unwrap();
     project.wait_for("started");
-    crate::common::send_signal(&child, "-TERM");
+    crate::common::send_signal(&child, crate::common::Signal::Terminate);
     crate::common::finish(child).assert_code(143).assert_stderr("task 'a': interrupted");
 }

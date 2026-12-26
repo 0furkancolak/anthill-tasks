@@ -22,6 +22,8 @@ fn a_variable_has_a_default_and_can_be_set() {
     project.run(&["--set=mode=release"]).assert_stdout("0 ran, 2 skipped");
 }
 
+/// `cmd` cannot be stopped from reading such a value as code, see `cmd_tasks.rs`.
+#[cfg(unix)]
 #[test]
 fn values_are_never_executed_as_shell_code() {
     let project = TestProject::new(WITH_VARIABLE);
