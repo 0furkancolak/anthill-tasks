@@ -83,7 +83,11 @@ fn expand_glob(root: &Path, pattern: &str) -> Result<BTreeSet<String>, Error> {
 
 pub fn exists(root: &Path, relative: &str) -> Result<bool, Error> {
     let path = root.join(relative);
-    path.try_exists().map_err(|cause| Error::io("access", &path, &cause))
+    match path.try_exists() {
+        // Windows refuses to look for a name with a wildcard, because no file can have it.
+        Err(cause) if cfg!(windows) && cause.kind() == io::ErrorKind::InvalidFilename => Ok(false),
+        result => result.map_err(|cause| Error::io("access", &path, &cause)),
+    }
 }
 
 /// Like `files_under`, but nothing is found where nothing exists.
