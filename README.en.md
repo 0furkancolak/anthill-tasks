@@ -25,6 +25,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install anthill-tasks
 ```
 
+Installers are on [the page of the latest release](https://github.com/0furkancolak/anthill-tasks/releases/latest): `-setup.exe` for Windows, `.deb` for Debian and Ubuntu. The Windows file is not signed, so Windows warns when it is opened.
+
 From a package: download the archive for your system and `SHA256SUMS` from the Releases page. There are packages for macOS (Apple Silicon and Intel), Linux (x86_64) and Windows (x86_64). Unpack the archive and put the program into a directory of your `PATH`:
 
 ```sh
@@ -88,4 +90,4 @@ On Windows `cmd` runs the commands, so they are written for it: `%mode%` instead
 
 ## Licence
 
-[MIT](LICENSE). The licences of the included open source software are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt). Please report security problems as described in [SECURITY.md](SECURITY.md).
+[Apache-2.0](LICENSE). The licences of the included open source software are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt). Please report security problems as described in [SECURITY.md](SECURITY.md).

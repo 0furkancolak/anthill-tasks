@@ -29,6 +29,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install anthill-tasks
 ```
 
+Kurulum dosyaları [son sürümün sayfasında](https://github.com/0furkancolak/anthill-tasks/releases/latest): Windows için `-setup.exe`, Debian ve Ubuntu için `.deb`. Windows dosyası imzasız olduğu için ilk açılışta uyarı çıkar.
+
 **Paketten:** Releases sayfasından sisteminize uygun arşivi ve `SHA256SUMS` dosyasını indirebilirsiniz. macOS (Apple Silicon ve Intel), Linux (x86_64) ve Windows (x86_64) için paket vardır. Arşivi açtıktan sonra programı `PATH` içindeki bir dizine kopyalayabilirsiniz:
 
 ```sh
@@ -346,4 +348,4 @@ Görevlerin çıktıları (`dist/`, `build/` gibi) bu kapsamda değildir, onlar�
 
 ## Lisans
 
-[MIT](LICENSE). Programın içindeki açık kaynak yazılımların lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Güvenlik sorunlarını [SECURITY.md](SECURITY.md) içinde anlatıldığı gibi bildirebilirsiniz. Sürümler [CHANGELOG.md](CHANGELOG.md) dosyasında yazılıdır.
+[Apache-2.0](LICENSE). Programın içindeki açık kaynak yazılımların lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Güvenlik sorunlarını [SECURITY.md](SECURITY.md) içinde anlatıldığı gibi bildirebilirsiniz. Sürümler [CHANGELOG.md](CHANGELOG.md) dosyasında yazılıdır.
