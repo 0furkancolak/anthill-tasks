@@ -279,8 +279,6 @@ Görevlerin çıktıları (`dist/`, `build/` gibi) bu kapsamda değildir, onlar�
 
 ## Sınırlar
 
-- macOS'ta yalnızca macOS 27.3, Apple M4 üzerinde denendi: testlerin tamamı, bu belgedeki örnek proje, `--init` ve `--watch`, Ctrl+C, SIGTERM ve kapanan terminalden sonra süreç kalmadığı, `vi` açan etkileşimli görev, canlı ilerleme, zsh ile bash 3.2 ve 5.3 tamamlaması. Fish tamamlaması ve daha eski macOS sürümleri **denenmedi**. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı.
-- Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, elle kullanılmadı. Gerçek bir konsol penceresindeki canlı ilerleme, klavyeden okuyan etkileşimli görev ve pencerenin kapatılması orada **denenmedi**.
 - Windows'ta bağ (link) içeren çıktılar önbelleğe alınmaz, görev uyarı verir ve olağan biçimde çalışır. Çalıştırılabilir dosya izni olmadığı için yalnızca salt okunur işareti saklanır. PowerShell için tamamlama betiği yoktur.
 - Windows'ta `.anthill-tasks` dizini proje dizininin izinlerini alır. Proje kullanıcı klasörünüzün dışındaysa kayıtları bilgisayarın başka kullanıcıları okuyabilir.
 - Windows'ta UTF-8 olmayan görev çıktısındaki Türkçe harfler gibi karakterler `�` olarak görünür. Böyle komutların başına `chcp 65001 >nul &&` ekleyebilirsiniz.
